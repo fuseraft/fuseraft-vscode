@@ -298,6 +298,28 @@ function runCliJson<T>(args: string[]): Promise<{ data: T } | { error: string } 
 
 export const listCliSettings = () => runCliJson<CliSetting[]>(['settings', 'show']);
 
+/**
+ * A saved chat as Markdown from the CLI (`fuseraft sessions --export`): the transcript `/save` writes, with each tool
+ * call's arguments and the start of its result. `unsupported` from a CLI that predates it, which ignores the option
+ * and writes nothing, so the file it was asked for is what tells the two apart.
+ */
+export function exportChatFromCli(sessionId: string): Promise<{ markdown: string } | { error: string } | { unsupported: true }> {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fuseraft-export-'));
+    const file = path.join(dir, 'chat.md');
+    return new Promise(resolve => {
+        const env: NodeJS.ProcessEnv = { ...process.env, ...getFuseraftHomeEnvOverride() };
+        execFile(getBinary(), ['sessions', '--export', sessionId, '--output', file], { env, timeout: 30_000 }, (err, _stdout, stderr) => {
+            try {
+                if (fs.existsSync(file)) { resolve({ markdown: fs.readFileSync(file, 'utf8') }); }
+                else if (err && (err as NodeJS.ErrnoException).code !== 'ENOENT' && stderr.trim()) { resolve({ error: stderr.trim() }); }
+                else { resolve({ unsupported: true }); }
+            } finally {
+                fs.rmSync(dir, { recursive: true, force: true });
+            }
+        });
+    });
+}
+
 /** A tool category and whether new chats start with it on, as `fuseraft settings tools --json` lists it. */
 export interface CliToolCategory {
     name: string;

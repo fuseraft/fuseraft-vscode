@@ -19,8 +19,9 @@ interface SnapshotMessage {
 const KEY_ARGS = ['path', 'command', 'pattern', 'query', 'url', 'skillName', 'name'];
 
 /**
- * A saved chat as Markdown to read or share: what you asked, and each reply with the tools it used. The system prompt,
- * tool output and the editor context the panel adds to messages are left out.
+ * A saved chat as Markdown to read or share, for a CLI too old to export one itself (exportChatFromCli): what you asked,
+ * and each reply with the tools it used. The system prompt, tool output and the editor context the panel adds to
+ * messages are left out.
  */
 export function chatToMarkdown(session: ReplSessionInfo): string {
     const file = path.join(getReplSessionsDir(), `repl-${session.sessionId}.json`);
