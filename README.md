@@ -62,7 +62,7 @@ It works like the CLI's full-screen REPL.
 
 ## The sidebar
 
-**Chats:** your chats in this workspace, newest first. Click one to resume it; its last few turns are replayed. Each chat is named from its first prompt and reply once the reply arrives (`fuseraft settings set repl.autoTitle false` turns that off). Rename one with **F2**, the right-click menu, or `/title <name>` in the chat; an empty name goes back to the generated one. **Export to Markdown…** on the right-click menu saves a chat to read or share: your messages, and each reply with the tools it used.
+**Chats:** your chats in this workspace, newest first. Click one to resume it; its last few turns are replayed. Each chat is named from its first prompt and reply once the reply arrives (`fuseraft settings set repl.autoTitle false` turns that off). Rename one with **F2**, the right-click menu, or `/title <name>` in the chat; an empty name goes back to the generated one. **Export to Markdown…** on the right-click menu saves a chat to read or share: your messages, and each reply with every tool call it made, its arguments and the start of what it returned (a fuseraft CLI too old to export gives the tools' names only).
 
 **Memory:** what the agent has remembered from your chats, grouped by type. Click an entry to open it; right-click to delete one or all.
 

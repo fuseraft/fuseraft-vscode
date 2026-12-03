@@ -14,7 +14,7 @@ import {
     getBinary, runInTerminal, shellQuote,
     runInstaller, runUpdate, removeCliInstallation, checkCli, invalidateCliCache, disposeOutputChannel, pollForInstalledBinary,
     readReplSessions, formatRelativeTime, ReplSessionInfo,
-    getMemoryReplDir, getFuseraftHome, getReplSessionsDir, writeReplSessionTitle,
+    getMemoryReplDir, getFuseraftHome, getReplSessionsDir, writeReplSessionTitle, exportChatFromCli,
 } from './fuseraftUtils';
 import { isConfigured, runSetupWizard } from './setupWizard';
 import { chatToMarkdown, exportFileName } from './chatExport';
@@ -267,9 +267,15 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.commands.registerCommand('fuseraft.replExport', async (arg?: ReplSessionItem) => {
             const session = (arg ?? chatView.selection[0])?.session;
             if (!session?.sessionId) { return; }
+            const fromCli = await exportChatFromCli(session.sessionId);
+            if ('error' in fromCli) {
+                vscode.window.showErrorMessage(`Couldn't export that chat: ${fromCli.error}`);
+                return;
+            }
             let markdown: string;
             try {
-                markdown = chatToMarkdown(session);
+                // A CLI too old to export leaves it to the panel's own, which lists the tools without their output.
+                markdown = 'markdown' in fromCli ? fromCli.markdown : chatToMarkdown(session);
             } catch (err: unknown) {
                 vscode.window.showErrorMessage(`Couldn't read that chat: ${err instanceof Error ? err.message : String(err)}`);
                 return;
