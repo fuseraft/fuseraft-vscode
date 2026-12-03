@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.17.0 — 2026-12-02
 
 ### Export
 - **Export to Markdown…** now saves the same transcript the CLI's `/save` writes: your messages, and each reply with every tool call it made, its arguments, whether it succeeded, and the start of what it returned. Text the chat panel sent with a message (the open file, referenced files, selected code) is shown after it, labelled. The CLI writes it (`fuseraft sessions --export`), so exports from VS Code, the CLI and fuseraft-web read the same.
 
 ### Recommended CLI
-- The fuseraft CLI release after 1.36.0, for the export above. With an older CLI, **Export to Markdown…** saves the panel's own summary as before: your messages and replies, with the names of the tools used.
+- fuseraft CLI 1.37.0, for the export above. With an older CLI, **Export to Markdown…** saves the panel's own summary as before: your messages and replies, with the names of the tools used.
 
 ## 0.16.0 — 2026-11-22
 
