@@ -1,13 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.18.0 — 2026-12-06
 
 ### Approvals
 - An approval offers **Always** and **Never** when the CLI does, with what each would cover (`commands using git (saved for this directory)`); the keys are `a` and `v`. "Never" blocks that kind of call from then on, without asking, even with approvals off. `/approvals` lists both.
 - With an approval policy set (`/hitl smart`, `/hitl policy <rule>`, or the `repl.approvalPolicy` setting), calls the policy allows run without asking, and an approval shows why the policy asked.
 
+### Shell in a container
+- When `repl.sandbox` is `container`, the line under the new-chat starters says the agent's shell commands run in a container. See [Shell in a Container](https://fuseraft.ai/fuseraft-cli/shell-container/).
+
 ### Recommended CLI
-- The fuseraft CLI release after 1.37.0, for Always, Never and the policy's reason. With an older CLI, approvals offer Allow and Deny only, as before.
+- fuseraft CLI 1.39.0, for Always, Never, the policy's reason and the shell container. With an older CLI, approvals offer Allow and Deny only, as before.
 
 ## 0.17.0 — 2026-12-02
 
