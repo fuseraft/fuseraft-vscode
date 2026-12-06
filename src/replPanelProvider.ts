@@ -308,7 +308,11 @@ export class ReplPanelProvider {
                 // A message starts a turn; a /command doesn't, and the REPL's next status settles either way.
                 if (!msg.text.startsWith('/')) { this._setStatus({ busy: true }); }
             } else if (msg.type === 'approval_response' && typeof msg.approved === 'boolean') {
-                this._send({ type: 'approval_response', approved: msg.approved });
+                // "always" widens a yes and "never" a no; the CLI ignores an answer that contradicts approved.
+                const answer = msg.approved ? (msg.answer === 'always' ? 'always' : undefined)
+                                            : (msg.answer === 'never' ? 'never' : undefined);
+                this._send(answer ? { type: 'approval_response', approved: msg.approved, answer }
+                                  : { type: 'approval_response', approved: msg.approved });
                 this._setStatus({ waiting: undefined });
                 void closeDiffPreview();
             } else if (msg.type === 'question_response') {
@@ -783,11 +787,15 @@ export class ReplPanelProvider {
 <div id="approval-bar">
   <div id="approval-info">
     <div id="approval-title"></div>
+    <div id="approval-reason"></div>
     <pre id="approval-detail"></pre>
+    <div id="approval-scope"></div>
   </div>
   <div class="approval-actions">
     <button class="approval-btn approval-allow" id="approval-allow-btn">Allow</button>
+    <button class="approval-btn approval-deny" id="approval-always-btn">Always</button>
     <button class="approval-btn approval-deny" id="approval-deny-btn">Deny</button>
+    <button class="approval-btn approval-deny" id="approval-never-btn">Never</button>
   </div>
 </div>
 <div id="question-bar">

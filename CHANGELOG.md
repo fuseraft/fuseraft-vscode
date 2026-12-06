@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Approvals
+- An approval offers **Always** and **Never** when the CLI does, with what each would cover (`commands using git (saved for this directory)`); the keys are `a` and `v`. "Never" blocks that kind of call from then on, without asking, even with approvals off. `/approvals` lists both.
+- With an approval policy set (`/hitl smart`, `/hitl policy <rule>`, or the `repl.approvalPolicy` setting), calls the policy allows run without asking, and an approval shows why the policy asked.
+
+### Recommended CLI
+- The fuseraft CLI release after 1.37.0, for Always, Never and the policy's reason. With an older CLI, approvals offer Allow and Deny only, as before.
+
 ## 0.17.0 — 2026-12-02
 
 ### Export
