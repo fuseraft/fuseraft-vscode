@@ -1054,22 +1054,46 @@ const $approvalTitle    = document.getElementById('approval-title');
 const $approvalDetail   = document.getElementById('approval-detail');
 const $approvalAllowBtn = document.getElementById('approval-allow-btn');
 const $approvalDenyBtn  = document.getElementById('approval-deny-btn');
+const $approvalAlwaysBtn = document.getElementById('approval-always-btn');
+const $approvalNeverBtn  = document.getElementById('approval-never-btn');
+const $approvalReason   = document.getElementById('approval-reason');
+const $approvalScope    = document.getElementById('approval-scope');
 let pendingApproval = false;
 let pendingApprovalLabel = '';
+// What "always" and "never" would cover for the pending request; null when the CLI didn't offer them.
+let pendingAlways = null;
+let pendingNever = null;
 
-function showApproval(title, detail){
+// offer: the request's reason (why the approval policy asked) and its always/never labels.
+function showApproval(title, detail, offer){
+  offer = offer || {};
   pendingApprovalLabel = title || 'Action requested';
+  pendingAlways = typeof offer.always === 'string' && offer.always ? offer.always : null;
+  pendingNever  = typeof offer.never  === 'string' && offer.never  ? offer.never  : null;
   $approvalTitle.textContent = pendingApprovalLabel;
   $approvalDetail.textContent = detail || '(no detail provided)';
+  const reason = typeof offer.reason === 'string' ? offer.reason : '';
+  $approvalReason.textContent = reason ? 'Policy: ' + reason : '';
+  $approvalReason.style.display = reason ? '' : 'none';
+  $approvalAlwaysBtn.style.display = pendingAlways ? '' : 'none';
+  $approvalNeverBtn.style.display  = pendingNever  ? '' : 'none';
+  $approvalAlwaysBtn.title = pendingAlways ? 'Always allow: ' + pendingAlways + ' (a)' : '';
+  $approvalNeverBtn.title  = pendingNever  ? 'Never allow: '  + pendingNever  + ' (v)' : '';
+  const scope = [pendingAlways && ('Always: ' + pendingAlways), pendingNever && ('Never: ' + pendingNever)].filter(Boolean).join('  ·  ');
+  $approvalScope.textContent = scope;
+  $approvalScope.style.display = scope ? '' : 'none';
   $thinkingBar.classList.remove('active'); // avoid two bottom bars at once
   $approvalBar.classList.add('active');
   pendingApproval = true;
 }
 
-function respondApproval(approved){
+// answer: 'always' (with approved) or 'never' (without), when the request offered it.
+function respondApproval(approved, answer){
   if(!pendingApproval) return;
-  hideApproval(approved);
-  vscode.postMessage({type:'approval_response', approved});
+  if(answer === 'always' && !(approved && pendingAlways)) answer = undefined;
+  if(answer === 'never'  && !(!approved && pendingNever)) answer = undefined;
+  hideApproval(approved, answer);
+  vscode.postMessage(answer ? {type:'approval_response', approved, answer} : {type:'approval_response', approved});
 }
 
 // Resolves an approval that never got a real response (session ended / turn
@@ -1079,9 +1103,12 @@ function abandonPendingApproval(){
   hideApproval(null);
 }
 
-function hideApproval(approved){
+function hideApproval(approved, answer){
   const icon  = approved===null ? '⚠' : (approved ? '✓' : '✕');
-  const label = approved===null ? 'Cancelled' : (approved ? 'Allowed' : 'Denied');
+  const label = approved===null ? 'Cancelled'
+    : answer==='always' ? 'Allowed, and always: ' + pendingAlways
+    : answer==='never'  ? 'Denied, and never: ' + pendingNever
+    : (approved ? 'Allowed' : 'Denied');
   addAuditLine(icon+' '+label+' — '+pendingApprovalLabel);
   $approvalBar.classList.remove('active');
   pendingApproval = false;
@@ -1090,6 +1117,8 @@ function hideApproval(approved){
 
 $approvalAllowBtn.addEventListener('click',()=>respondApproval(true));
 $approvalDenyBtn.addEventListener('click',()=>respondApproval(false));
+$approvalAlwaysBtn.addEventListener('click',()=>respondApproval(true,'always'));
+$approvalNeverBtn.addEventListener('click',()=>respondApproval(false,'never'));
 
 /* ── ask_user question bar ───────────────────────────────────────────
    The model's multiple-choice question, in the same anchored slot as the
@@ -1663,11 +1692,11 @@ window.addEventListener('message',evt=>{
 
     case 'approval_request':
       if (msg.kind === 'file_write') {
-        showApproval((msg.action||'write')+': '+(msg.displayPath||msg.path||''), 'Diff opened in the editor — review it, then Allow (y) or Deny (n) here.');
+        showApproval((msg.action||'write')+': '+(msg.displayPath||msg.path||''), 'Diff opened in the editor — review it, then Allow (y) or Deny (n) here.', msg);
       } else if (msg.kind === 'tool_action') {
-        showApproval((msg.plugin||'Tool')+': '+(msg.action||'action'), msg.detail||'');
+        showApproval((msg.plugin||'Tool')+': '+(msg.action||'action'), msg.detail||'', msg);
       } else {
-        showApproval('Run shell command', msg.command||'');
+        showApproval('Run shell command', msg.command||'', msg);
       }
       break;
 
@@ -2442,6 +2471,8 @@ document.addEventListener('keydown', e=>{
   if(pendingApproval && !typingInField(e.target) && !ctrl && !e.altKey){
     if(e.key==='y' || e.key==='Y'){ e.preventDefault(); respondApproval(true); }
     else if(e.key==='n' || e.key==='N'){ e.preventDefault(); respondApproval(false); }
+    else if((e.key==='a' || e.key==='A') && pendingAlways){ e.preventDefault(); respondApproval(true,'always'); }
+    else if((e.key==='v' || e.key==='V') && pendingNever){ e.preventDefault(); respondApproval(false,'never'); }
   }
 });
 
