@@ -588,13 +588,14 @@ export class ReplPanelProvider {
             .find(s => s.sessionId !== this._sessionId && (s.turnIndex > 0 || !!s.firstUserMessage));
         const changes = this._cwd ? await countGitChanges(this._cwd) : 0;
         const yolo = readReplYolo();
+        const container = readReplShellContainer() ? ' · shell in a container' : '';
         const extra = (vscode.workspace.workspaceFolders ?? []).filter(f => f.uri.fsPath !== this._cwd).length;
         const root = this._cwd ? path.basename(this._cwd) + (extra ? ` and ${extra} more folder${extra === 1 ? '' : 's'}` : '') : '';
         this._panel.webview.postMessage({
             type: 'starters',
             changes,
             last: last ? { sessionId: last.sessionId, title: sessionTitle(last), age: formatRelativeTime(last.lastUpdatedAt) } : null,
-            sandbox: !root ? '' : yolo ? 'Not sandboxed: repl.yolo is on' : `Sandboxed to ${root}`,
+            sandbox: !root ? '' : (yolo ? 'Not sandboxed: repl.yolo is on' : `Sandboxed to ${root}`) + container,
             unsandboxed: yolo,
         });
     }
@@ -898,10 +899,20 @@ function countGitChanges(cwd: string): Promise<number> {
 
 /** The repl.yolo setting, which turns the sandbox and approvals off for every chat. */
 function readReplYolo(): boolean {
+    return readReplSetting('yolo') === true;
+}
+
+/** Whether repl.sandbox runs every chat's shell commands in a container. */
+function readReplShellContainer(): boolean {
+    const mode = readReplSetting('sandbox');
+    return typeof mode === 'string' && mode.trim().toLowerCase() === 'container';
+}
+
+function readReplSetting(name: string): unknown {
     try {
         const cfg = JSON.parse(fs.readFileSync(path.join(getFuseraftHome(), 'config'), 'utf8'));
-        return cfg?.repl?.yolo === true;
+        return cfg?.repl?.[name];
     } catch {
-        return false;
+        return undefined;
     }
 }
