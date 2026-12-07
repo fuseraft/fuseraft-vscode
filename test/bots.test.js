@@ -84,6 +84,15 @@ test('the enable review names what the bot may do and warns about the risky part
   assert.match(loud, /GitHub events wake it/);
 });
 
+test('ask and deny rules show in the tooltip and the enable review, and are left out when absent', () => {
+  const b = bot({ ask: ['shell: gh release'], deny: ['path: infra/**'] });
+  assert.match(botTooltip(b), /\*\*Asks you every time:\*\* `shell: gh release`/);
+  assert.match(botTooltip(b), /\*\*Refused:\*\* `path: infra\/\*\*`/);
+  assert.match(enableReview(b), /A person approves every time: shell: gh release/);
+  assert.match(enableReview(b), /Refused outright: path: infra\/\*\*/);
+  assert.doesNotMatch(botTooltip(bot()), /Refused|Asks you/);
+});
+
 test('a personal bot says so first', () => {
   assert.equal(botSummary(bot({ personal: true }), now), 'personal · never woken');
 });
