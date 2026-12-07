@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.20.0 — 2026-12-07
+
+### Bots
+- A crew line at the top of the Bots view says which machine runs the project's shared bots, with **Run the Crew Here** and **Hand Off the Crew**. See [Crews across machines](https://fuseraft.ai/fuseraft-cli/bots/#crews-across-machines).
+- Personal bots say so in their summary.
+- The bot hover and the **Enable Bot…** review list the bot's `approvals.ask` rules (a person approves every time), with who may approve each, and its `approvals.deny` rules (refused outright).
+
+### Recommended CLI
+- fuseraft CLI 1.41.0. With 1.40.0 there's no crew line and no ask, deny or approver lists.
+
 ## 0.19.0 — 2026-12-06
 
 ### Bots
