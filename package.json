@@ -292,6 +292,18 @@
         "icon": "$(trash)"
       },
       {
+        "command": "fuseraft.crewTake",
+        "title": "Run the Crew Here",
+        "category": "fuseraft",
+        "icon": "$(broadcast)"
+      },
+      {
+        "command": "fuseraft.crewRelease",
+        "title": "Hand Off the Crew",
+        "category": "fuseraft",
+        "icon": "$(debug-disconnect)"
+      },
+      {
         "command": "fuseraft.botApprove",
         "title": "Approve Once",
         "category": "fuseraft",
@@ -651,6 +663,16 @@
         {
           "command": "fuseraft.botLog",
           "when": "view == fuseraft.bots && viewItem == botRun",
+          "group": "inline@1"
+        },
+        {
+          "command": "fuseraft.crewTake",
+          "when": "view == fuseraft.bots && viewItem =~ /^crew\\.(elsewhere|unavailable)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "fuseraft.crewRelease",
+          "when": "view == fuseraft.bots && viewItem == crew.here",
           "group": "inline@1"
         }
       ],
