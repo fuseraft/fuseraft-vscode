@@ -1,7 +1,7 @@
 // Tests for src/bots.ts, the Bots view's wording. Run with `npm test` (which compiles first).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ago, botSummary, botTooltip, runMarkdown, validateBotName, enableReview, needsEnabling } = require('../out/bots.js');
+const { ago, botSummary, botTooltip, runMarkdown, validateBotName, enableReview, needsEnabling, crewLine } = require('../out/bots.js');
 
 const now = Date.parse('2026-12-06T12:00:00Z');
 const run = (over = {}) => ({
@@ -82,4 +82,18 @@ test('the enable review names what the bot may do and warns about the risky part
   assert.match(loud, /6,000,000 tokens per wake/);
   assert.match(loud, /any shell command/);
   assert.match(loud, /GitHub events wake it/);
+});
+
+test('a personal bot says so first', () => {
+  assert.equal(botSummary(bot({ personal: true }), now), 'personal · never woken');
+});
+
+test('the crew line says where the shared bots run, and nothing without a shared crew', () => {
+  const crew = (over = {}) => ({ mode: 'local', holder: null, renewedAt: null, expiresAt: null, problem: null, leaseOff: false, tookOverFrom: null, ...over });
+  assert.equal(crewLine(crew(), now), null);
+  assert.equal(crewLine(crew({ mode: 'here' }), now).label, 'Crew: this machine');
+  const elsewhere = crewLine(crew({ mode: 'elsewhere', holder: 'scott on desktop', renewedAt: '2026-12-06T11:55:00Z' }), now);
+  assert.equal(elsewhere.label, 'Crew: scott on desktop');
+  assert.match(elsewhere.detail, /checked in 5m ago.*personal bots do/);
+  assert.match(crewLine(crew({ mode: 'unavailable', problem: "couldn't reach origin." }), now).detail, /couldn't reach origin\. Shared bots don't wake/);
 });

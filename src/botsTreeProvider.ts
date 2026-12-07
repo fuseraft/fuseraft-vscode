@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as cp from 'child_process';
 import * as path from 'path';
 import { getBinary, getFuseraftHome, getFuseraftHomeEnvOverride, runCliJson, runInTerminal } from './fuseraftUtils';
-import { BotInfo, BotInboxItem, BotRun, ago, botSummary, botTooltip, runMarkdown, validateBotName, needsEnabling, enableReview } from './bots';
+import { BotInfo, BotInboxItem, BotRun, CrewInfo, crewLine, ago, botSummary, botTooltip, runMarkdown, validateBotName, needsEnabling, enableReview } from './bots';
 import { ReplPanelProvider } from './replPanelProvider';
 
 export class BotNode extends vscode.TreeItem {
@@ -84,9 +84,10 @@ export class BotsTreeProvider implements vscode.TreeDataProvider<BotTreeNode>, v
 
         const cwd = this.root();
         if (!cwd) { return []; }
-        const [bots, inbox] = await Promise.all([
+        const [bots, inbox, crew] = await Promise.all([
             runCliJson<BotInfo[]>(['bot', 'list'], { cwd }),
             runCliJson<BotInboxItem[]>(['bot', 'inbox'], { cwd }),
+            runCliJson<CrewInfo>(['crew', 'status', '--cached'], { cwd }),
         ]);
         if ('unsupported' in bots) {
             this._problem = 'This fuseraft is too old for bots. Update it (fuseraft update).';
@@ -95,7 +96,18 @@ export class BotsTreeProvider implements vscode.TreeDataProvider<BotTreeNode>, v
         if ('error' in bots) { return [new vscode.TreeItem(bots.error)]; }
         this._problem = undefined;
         const items = 'data' in inbox ? inbox.data : [];
-        return bots.data.map(b => new BotNode(b, items.filter(i => i.bot === b.name)));
+        const nodes: BotTreeNode[] = bots.data.map(b => new BotNode(b, items.filter(i => i.bot === b.name)));
+        // A CLI from before crews has no crew command: then there's no line.
+        const standing = 'data' in crew ? crew.data : undefined;
+        const line = standing && bots.data.some(b => !b.personal) ? crewLine(standing) : null;
+        if (standing && line) {
+            const node = new vscode.TreeItem(line.label);
+            node.tooltip = line.detail;
+            node.iconPath = new vscode.ThemeIcon(standing.mode === 'here' ? 'broadcast' : standing.mode === 'unavailable' ? 'warning' : 'remote');
+            node.contextValue = `crew.${standing.mode}`;
+            nodes.unshift(node);
+        }
+        return nodes;
     }
 
     dispose(): void {
@@ -273,6 +285,29 @@ export function registerBots(context: vscode.ExtensionContext, root: () => strin
 
         vscode.commands.registerCommand('fuseraft.botApprove', (node?: BotInboxNode) => resolve(node, 'approve')),
         vscode.commands.registerCommand('fuseraft.botApproveAlways', (node?: BotInboxNode) => resolve(node, 'approve', ['--always'])),
+        vscode.commands.registerCommand('fuseraft.crewTake', async () => {
+            const cwd = needRoot();
+            if (!cwd) { return; }
+            const now = await runCliJson<CrewInfo>(['crew', 'status'], { cwd, timeout: 60000 });
+            if ('data' in now && now.data.mode === 'elsewhere') {
+                const ok = await vscode.window.showWarningMessage(
+                    `The crew runs on ${now.data.holder ?? 'another machine'}. Run it here instead? Its shared bots stop waking there at its next check.`,
+                    { modal: true }, 'Run It Here');
+                if (!ok) { return; }
+            }
+            const r = await runCliJson<CrewInfo>(['crew', 'take', '--yes'], { cwd, timeout: 60000 });
+            if ('error' in r) { vscode.window.showWarningMessage(r.error); }
+            else if ('data' in r) { vscode.window.showInformationMessage("The crew runs on this machine now, while something here runs the bots (fuseraft bot tick --watch, or bot serve)."); }
+            provider.refresh();
+        }),
+        vscode.commands.registerCommand('fuseraft.crewRelease', async () => {
+            const cwd = needRoot();
+            if (!cwd) { return; }
+            const r = await runCliJson<CrewInfo>(['crew', 'release'], { cwd, timeout: 60000 });
+            if ('error' in r) { vscode.window.showWarningMessage(r.error); }
+            else { vscode.window.showInformationMessage('Handed off: the next machine running the bots takes the crew at its next check.'); }
+            provider.refresh();
+        }),
         vscode.commands.registerCommand('fuseraft.botDeny', async (node?: BotInboxNode) => {
             if (!node) { return; }
             const reason = await vscode.window.showInputBox({ prompt: `Why not? (optional, passed to ${node.item.bot})`, placeHolder: 'Open a PR instead of pushing to main' });

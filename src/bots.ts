@@ -49,6 +49,36 @@ export interface BotInfo {
     /** Whether a person has enabled the bot here, and its file is unchanged since (CLI 1.40+; absent means enabled). */
     enablement?: 'enabled' | 'notEnabled' | 'changed';
     tokensToday?: number;
+    /** A personal bot: it runs on the machine it's defined on, outside the project's crew (CLI 1.41+). */
+    personal?: boolean;
+}
+
+/** Where the project's shared bots run, as `crew status --json` says (CLI 1.41+). */
+export interface CrewInfo {
+    mode: 'local' | 'here' | 'elsewhere' | 'unavailable';
+    holder: string | null;
+    renewedAt: string | null;
+    expiresAt: string | null;
+    problem: string | null;
+    leaseOff: boolean;
+    tookOverFrom: string | null;
+}
+
+/** The crew's line in the Bots view; null when there's nothing to say (no shared crew). */
+export function crewLine(crew: CrewInfo, now = Date.now()): { label: string; detail: string } | null {
+    switch (crew.mode) {
+        case 'here':
+            return { label: 'Crew: this machine', detail: 'The shared bots run here, and on no other machine.' };
+        case 'elsewhere':
+            return {
+                label: `Crew: ${crew.holder ?? 'another machine'}`,
+                detail: `The shared bots run on ${crew.holder ?? 'another machine'}${crew.renewedAt ? `, checked in ${ago(crew.renewedAt, now)}` : ''}. They don't wake here; personal bots do.`,
+            };
+        case 'unavailable':
+            return { label: 'Crew: unknown', detail: `${crew.problem ?? "Where the crew runs couldn't be checked."} Shared bots don't wake until it can be.` };
+        default:
+            return null;
+    }
 }
 
 /** True when nothing wakes the bot until a person enables it (again). */
@@ -80,6 +110,7 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
 /** The line beside a bot's name: what it's doing or how its last wake went, and what's waiting for you. */
 export function botSummary(bot: BotInfo, now = Date.now()): string {
     const parts: string[] = [];
+    if (bot.personal) { parts.push('personal'); }
     if (needsEnabling(bot) && !bot.busy) { parts.push(bot.enablement === 'changed' ? 'changed: enable again' : 'not enabled'); }
     else if (bot.busy) { parts.push(bot.busy.startsWith('a chat') ? 'in a chat' : 'awake'); }
     else if (bot.paused) { parts.push('paused'); }
