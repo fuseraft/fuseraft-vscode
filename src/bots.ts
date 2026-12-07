@@ -39,6 +39,8 @@ export interface BotInfo {
     ask?: string[];
     /** approvals.deny: refused outright (CLI 1.41.0+). */
     deny?: string[];
+    /** approvals.approvers: who may approve each ask rule that names anyone (CLI 1.41.0+). */
+    approvers?: Record<string, string[]>;
     workspace: 'shared' | 'worktree';
     budget: { maxWakesPerDay: number; maxAudits: number; maxMinutes: number; maxTokens?: number; maxTokensPerDay?: number };
     paused: boolean;
@@ -125,6 +127,13 @@ export function botSummary(bot: BotInfo, now = Date.now()): string {
 }
 
 /** The hover for a bot: goal, triggers, budget, approvals. */
+/** An ask rule, with who may approve it when the bot file names anyone. */
+function askRule(bot: BotInfo, rule: string, code: boolean): string {
+    const who = bot.approvers?.[rule];
+    const text = code ? `\`${rule}\`` : rule;
+    return who?.length ? `${text} (approved by ${who.join(', ')})` : text;
+}
+
 export function botTooltip(bot: BotInfo): string {
     const lines = [`**${bot.name}**: ${bot.description}`, '', `**Goal:** ${bot.goal}`, ''];
     lines.push(bot.triggers.length
@@ -132,7 +141,7 @@ export function botTooltip(bot: BotInfo): string {
         : '**Wakes on:** nothing yet, only when you wake it');
     lines.push('', `**Tools:** ${bot.tools === null ? 'read-only' : bot.tools.includes('*') ? 'all' : bot.tools.join(', ')}`);
     lines.push('', `**Allowed unattended:** ${bot.allow.length ? bot.allow.map(a => `\`${a}\``).join(', ') : 'nothing that needs approval'}`);
-    if (bot.ask?.length) { lines.push('', `**Asks you every time:** ${bot.ask.map(a => `\`${a}\``).join(', ')}`); }
+    if (bot.ask?.length) { lines.push('', `**Asks you every time:** ${bot.ask.map(a => askRule(bot, a, true)).join(', ')}`); }
     if (bot.deny?.length) { lines.push('', `**Refused:** ${bot.deny.map(a => `\`${a}\``).join(', ')}`); }
     const tokens = bot.budget.maxTokensPerDay ? ` · ${(bot.tokensToday ?? 0).toLocaleString()}/${bot.budget.maxTokensPerDay.toLocaleString()} tokens today` : '';
     lines.push('', `**Budget:** ${bot.wakesToday}/${bot.budget.maxWakesPerDay} wakes${tokens} · ${bot.budget.maxMinutes} min per wake`);
@@ -152,7 +161,7 @@ export function enableReview(bot: BotInfo): string {
         `Model: ${bot.model ?? 'the default'}`,
         `Tools: ${bot.tools === null ? 'read-only' : bot.tools.includes('*') ? 'all' : bot.tools.join(', ')}`,
         `Allowed with nobody asked: ${bot.allow.length ? bot.allow.join(', ') : 'nothing that needs approval'}`,
-        ...(bot.ask?.length ? [`A person approves every time: ${bot.ask.join(', ')}`] : []),
+        ...(bot.ask?.length ? [`A person approves every time: ${bot.ask.map(a => askRule(bot, a, false)).join(', ')}`] : []),
         ...(bot.deny?.length ? [`Refused outright: ${bot.deny.join(', ')}`] : []),
         `Wakes on: ${bot.triggers.length ? bot.triggers.map(t => t.description).join('; ') : 'only when woken by hand'}`,
         `Works in: ${bot.workspace === 'worktree' ? `its own worktree (branch bots/${bot.name})` : 'this checkout'}`,

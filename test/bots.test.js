@@ -93,6 +93,12 @@ test('ask and deny rules show in the tooltip and the enable review, and are left
   assert.doesNotMatch(botTooltip(bot()), /Refused|Asks you/);
 });
 
+test('an ask rule shows who may approve it when the bot file names anyone', () => {
+  const b = bot({ ask: ['shell: gh release', 'shell: terraform'], approvers: { 'shell: terraform': ['owner', 'sam'] } });
+  assert.match(botTooltip(b), /`shell: gh release`, `shell: terraform` \(approved by owner, sam\)/);
+  assert.match(enableReview(b), /A person approves every time: shell: gh release, shell: terraform \(approved by owner, sam\)/);
+});
+
 test('a personal bot says so first', () => {
   assert.equal(botSummary(bot({ personal: true }), now), 'personal · never woken');
 });
