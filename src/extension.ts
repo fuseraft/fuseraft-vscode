@@ -6,6 +6,7 @@ import { ReplSessionTreeProvider, ReplSessionItem, sessionTitle } from './replSe
 import { MemoryTreeProvider, MemoryItemNode, readMemoryEntries } from './memoryTreeProvider';
 import { SkillsTreeProvider, SkillItemNode, readSkills, getSkillsDir } from './skillsTreeProvider';
 import { McpTreeProvider, McpServerNode } from './mcpTreeProvider';
+import { registerBots } from './botsTreeProvider';
 import { openSettingsPanel } from './settingsPanel';
 import { ReplPanelProvider } from './replPanelProvider';
 import { registerDiffContentProvider } from './diffContentProvider';
@@ -34,7 +35,7 @@ export function activate(context: vscode.ExtensionContext): void {
     // A chat left open when the window reloads comes back, resumed.
     context.subscriptions.push(
         vscode.window.registerWebviewPanelSerializer('fuseraftRepl', {
-            async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: { sessionId?: unknown } | undefined) {
+            async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: { sessionId?: unknown; bot?: unknown } | undefined) {
                 ReplPanelProvider.restore(panel, state, workspaceRoot());
             },
         })
@@ -54,6 +55,7 @@ export function activate(context: vscode.ExtensionContext): void {
         treeDataProvider: skillsProvider,
         showCollapseAll: false,
     });
+    registerBots(context, workspaceRoot);
     vscode.window.createTreeView('fuseraft.mcp', {
         treeDataProvider: mcpProvider,
         showCollapseAll: false,
@@ -226,7 +228,7 @@ export function activate(context: vscode.ExtensionContext): void {
                 ReplPanelProvider.show(arg.session.modelId, arg.session.sessionId, workspaceRoot());
                 return;
             }
-            const sessions = readReplSessions();
+            const sessions = readReplSessions().filter(s => !s.bot);
             if (sessions.length === 0) {
                 vscode.window.showInformationMessage('No saved chats found.');
                 return;

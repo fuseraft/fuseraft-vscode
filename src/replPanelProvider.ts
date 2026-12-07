@@ -66,6 +66,9 @@ export class ReplPanelProvider {
 
     private static readonly _onDidChangeStatus = new vscode.EventEmitter<void>();
     static readonly onDidChangeStatus = ReplPanelProvider._onDidChangeStatus.event;
+    private static readonly _onDidEndBotChat = new vscode.EventEmitter<string>();
+    /** A bot chat's CLI exited, so the bot is free to wake: the Bots view shows it. */
+    static readonly onDidEndBotChat = ReplPanelProvider._onDidEndBotChat.event;
 
     private static readonly _onDidChangeLiveTitle = new vscode.EventEmitter<void>();
     static readonly onDidChangeLiveTitle = ReplPanelProvider._onDidChangeLiveTitle.event;
@@ -101,6 +104,25 @@ export class ReplPanelProvider {
     }
 
     /** `fresh` replaces a live chat instead of revealing it; the replaced chat stays resumable from its snapshot. */
+    /**
+     * Opens a chat with one of the workspace's bots (`fuseraft repl --bot`), resuming its session. A live chat with the
+     * same bot is revealed; any other chat makes way for it.
+     */
+    static showBot(bot: string, sessionId: string | undefined, cwd: string | undefined): void {
+        const cur = ReplPanelProvider._current;
+        if (cur && !cur._exited && cur._bot === bot) {
+            cur._panel.reveal();
+            cur._post({ type: 'focus_input' });
+            return;
+        }
+        ReplPanelProvider._nextBot = bot;
+        ReplPanelProvider.show('', sessionId, cwd, true);
+        ReplPanelProvider._nextBot = undefined;
+    }
+
+    /** The bot the next panel opens as: passed to the constructor through show, which knows nothing of bots. */
+    private static _nextBot: string | undefined;
+
     static show(model: string, resumeId?: string, cwd?: string, fresh = false, column = vscode.ViewColumn.Beside): void {
         if (ReplPanelProvider._opening) { return; }
         // Without a provider the CLI exits as soon as it starts, leaving a chat you can't type in; set one up first.
@@ -164,7 +186,7 @@ export class ReplPanelProvider {
      * A chat panel VS Code kept across a window reload: its chat is resumed in it. One that never got as far as a
      * saved session starts a new chat instead, since there's nothing to resume.
      */
-    static restore(panel: vscode.WebviewPanel, state: { sessionId?: unknown } | undefined, cwd?: string): void {
+    static restore(panel: vscode.WebviewPanel, state: { sessionId?: unknown; bot?: unknown } | undefined, cwd?: string): void {
         // A chat was opened (or is opening) before this tab was shown: there's one chat at a time, and it's that one.
         if (ReplPanelProvider._current || ReplPanelProvider._opening) {
             panel.dispose();
@@ -174,7 +196,9 @@ export class ReplPanelProvider {
         panel.webview.options = ReplPanelProvider._webviewOptions();
         const id = typeof state?.sessionId === 'string' ? state.sessionId : undefined;
         const saved = id ? readReplSessions().find(s => s.sessionId === id) : undefined;
+        ReplPanelProvider._nextBot = typeof state?.bot === 'string' && state.bot ? state.bot : undefined;
         ReplPanelProvider._current = new ReplPanelProvider(panel, saved?.modelId ?? '', saved?.sessionId, cwd);
+        ReplPanelProvider._nextBot = undefined;
     }
 
     /**
@@ -266,6 +290,8 @@ export class ReplPanelProvider {
     private _title: string | null | undefined;
     private _autoTitle: string | null = null;
     private readonly _cwd: string | undefined;
+    /** The bot this chat runs as (`repl --bot`), kept for every respawn. */
+    private readonly _bot: string | undefined;
     private _files: FileIndex | undefined;
     /** When the user last sent something; a reply or question after a while away gets a notification. */
     private _lastInputAt = Date.now();
@@ -278,6 +304,8 @@ export class ReplPanelProvider {
         this._panel    = panel;
         this._sessionId = resumeId;   // refined to actual sessionId once CLI emits 'ready'
         this._cwd      = cwd;
+        this._bot      = ReplPanelProvider._nextBot;
+        if (this._bot) { this._setTabTitle(undefined); }
         panel.iconPath = vscode.Uri.joinPath(ReplPanelProvider.extensionUri, 'media', 'icon.png');
         panel.webview.html = this._html();
         const editorWatch = vscode.Disposable.from(
@@ -410,6 +438,7 @@ export class ReplPanelProvider {
         const args = ['repl', '--vscode', '--no-banner'];
         if (model) { args.push('--model', model); }
         if (resumeId) { args.push('--resume', resumeId); }
+        if (this._bot) { args.push('--bot', this._bot); }
 
         // The REPL is sandboxed to its launch directory (cwd = the first workspace folder), so any
         // additional folders in a multi-root workspace would otherwise need a per-access approval.
@@ -434,6 +463,8 @@ export class ReplPanelProvider {
         const env: NodeJS.ProcessEnv = { ...process.env, ...getFuseraftHomeEnvOverride() };
         // Tells the CLI this panel answers ask_user `question` events; a CLI that predates them ignores it.
         env['FUSERAFT_VSCODE_QUESTIONS'] = '1';
+        // A bot on its own worktree resumes there; its file is still found in the workspace.
+        if (this._bot && cwd) { env['FUSERAFT_BOT_ROOT'] = cwd; }
         if (configKey && !env['FUSERAFT_API_KEY']) { env['FUSERAFT_API_KEY'] = configKey; }
 
         this._proc = cp.spawn(getBinary(), args, {
@@ -508,6 +539,7 @@ export class ReplPanelProvider {
             this._alive = false;
             this._exited = true;
             this._fireStatus();
+            if (this._bot) { ReplPanelProvider._onDidEndBotChat.fire(this._bot); }
             if (this._sessionEndSent) { return; }
             try { this._post({ type: 'session_end' }); } catch { /* panel disposed */ }
         });
@@ -585,7 +617,7 @@ export class ReplPanelProvider {
     private async _postStarters(): Promise<void> {
         if (this._pending) { return; }
         const last = filterReplSessionsToWorkspace(readReplSessions())
-            .find(s => s.sessionId !== this._sessionId && (s.turnIndex > 0 || !!s.firstUserMessage));
+            .find(s => !s.bot && s.sessionId !== this._sessionId && (s.turnIndex > 0 || !!s.firstUserMessage));
         const changes = this._cwd ? await countGitChanges(this._cwd) : 0;
         const yolo = readReplYolo();
         const container = readReplShellContainer() ? ' · shell in a container' : '';
@@ -726,7 +758,8 @@ export class ReplPanelProvider {
 
     // The session ID is in the panel's header already; an untitled chat's tab needn't repeat it.
     private _setTabTitle(title: string | undefined): void {
-        this._panel.title = title ? `fuseraft · ${title}` : 'fuseraft';
+        const name = this._bot ? `bot · ${this._bot}` : 'fuseraft';
+        this._panel.title = title && !this._bot ? `fuseraft · ${title}` : name;
     }
 
     private _post(msg: object): void {
