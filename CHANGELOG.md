@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 — 2026-12-06
 
 ### Bots
 - A **Bots** view in the sidebar lists the workspace's [bots](https://fuseraft.ai/fuseraft-cli/bots/): what each is doing (awake, in a chat, paused), how its last wake went, and how many things it's waiting on you for. Hover for its goal, triggers, tools, approvals and budget.
