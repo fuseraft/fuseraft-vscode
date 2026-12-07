@@ -279,10 +279,12 @@ export interface CliSetting {
  * Runs a `--json` command of the CLI's wire protocol: its `items`/`item`, the error it reported, or
  * `unsupported` when the output isn't an envelope (a CLI from before the command took `--json`).
  */
-function runCliJson<T>(args: string[]): Promise<{ data: T } | { error: string } | { unsupported: true }> {
+export function runCliJson<T>(args: string[], options: { cwd?: string; timeout?: number } = {}): Promise<{ data: T } | { error: string } | { unsupported: true }> {
     return new Promise(resolve => {
         const env: NodeJS.ProcessEnv = { ...process.env, ...getFuseraftHomeEnvOverride() };
-        execFile(getBinary(), [...args, '--json'], { env, timeout: 10000 }, (_err, stdout) => {
+        execFile(getBinary(), [...args, '--json'], {
+            env, timeout: options.timeout ?? 10000, maxBuffer: 16 * 1024 * 1024, ...(options.cwd ? { cwd: options.cwd } : {}),
+        }, (_err, stdout) => {
             const line = stdout.trim().split(/\r?\n/).pop() ?? '';
             try {
                 const doc = JSON.parse(line);
@@ -491,6 +493,8 @@ export interface ReplSessionInfo {
     /** A name the CLI generated from the first exchange; shown when there's no title. */
     autoTitle?: string;
     cwd: string;
+    /** The bot whose conversation this is (`repl --bot`): opened from the Bots view, never as a plain chat. */
+    bot?: string;
 }
 
 /**
@@ -554,6 +558,7 @@ export function readReplSessions(): ReplSessionInfo[] {
                     firstUserMessage: firstMsg,
                     title:            typeof d.Title === 'string' && d.Title.trim() ? d.Title : undefined,
                     autoTitle:        typeof d.AutoTitle === 'string' && d.AutoTitle.trim() ? d.AutoTitle : undefined,
+                    bot:              typeof d.Bot === 'string' && d.Bot.trim() ? d.Bot : undefined,
                     cwd:              d.Cwd ?? '',
                 });
             } catch {

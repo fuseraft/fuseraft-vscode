@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Bots
+- A **Bots** view in the sidebar lists the workspace's [bots](https://fuseraft.ai/fuseraft-cli/bots/): what each is doing (awake, in a chat, paused), how its last wake went, and how many things it's waiting on you for. Hover for its goal, triggers, tools, approvals and budget.
+- Expand a bot to answer its inbox: **Approve Once**, **Approve Always** (adds the rule the CLI suggests), **Deny…** with a reason, or **Answer…** a question. Each offers to wake the bot so it hears the answer now.
+- **Chat with Bot** opens the chat panel as the bot, in its own session, with you there to approve. The tab says `bot · <name>`, and a window reload keeps it a bot chat.
+- **Wake Bot…** runs one wake with an optional message and shows the outcome when it's done; **Show Bot Log** opens its recent wakes and reports. Also **Send Bot a Message…**, **Open Bot Notes**, **Open Bot File**, **Pause**/**Resume** and **Remove Bot…**.
+- **New Bot** asks for its name, purpose, goal, tools and what wakes it, then opens its file. **Run Bot Triggers** starts `fuseraft bot tick --watch` in a terminal.
+- A bot you didn't create here, or whose model, tools, approvals, triggers, workspace or budget changed, shows as **not enabled** or **changed: enable again**, and nothing wakes it. **Enable Bot…** shows what it may do and enables it once you confirm.
+- The hover shows tokens used today against the bot's budget. A bot's conversation is kept out of **Chats**, where resuming it would run it without its bot.
+- A bot's inbox, notes and runs are in your fuseraft home, so enable it on one machine only. See [One ticker per bot](https://fuseraft.ai/fuseraft-cli/bots/#one-ticker-per-bot).
+
+### Recommended CLI
+- fuseraft CLI 1.40.0, for bots. With an older CLI, the Bots view says to update.
+
 ## 0.18.0 — 2026-12-06
 
 ### Approvals
