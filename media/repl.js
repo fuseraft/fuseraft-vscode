@@ -1208,7 +1208,7 @@ function startFailed(){
   hideEmpty();
   const d=document.createElement('div');
   d.className='msg system start-failed';
-  d.innerHTML='<div class="bubble">The chat couldn\'t start. Open setup to check the CLI, your provider and your API key, then start a new chat.'
+  d.innerHTML='<div class="bubble">The chat couldn\'t start. Open setup to check the CLI, your provider and your API key.'
     +'<div class="start-failed-actions"><button type="button" class="approval-btn approval-allow">Open Setup</button></div></div>';
   d.querySelector('button').addEventListener('click',()=>vscode.postMessage({type:'open_setup'}));
   $msgs.appendChild(d);

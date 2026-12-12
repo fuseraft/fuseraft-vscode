@@ -653,7 +653,9 @@ export function activate(context: vscode.ExtensionContext): void {
 
     // fuseraft.setup — first-run provider/model/API key wizard
     context.subscriptions.push(
-        vscode.commands.registerCommand('fuseraft.setup', () => runSetupWizard(context.extensionUri))
+        vscode.commands.registerCommand('fuseraft.setup', () => runSetupWizard(
+            context.extensionUri, modelId => ReplPanelProvider.afterSetup(modelId), () => ReplPanelProvider.cancelSetup()
+        ))
     );
     context.subscriptions.push(
         vscode.commands.registerCommand('fuseraft.settings', () => openSettingsPanel(context.extensionUri))
