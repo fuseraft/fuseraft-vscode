@@ -170,7 +170,7 @@ async function readSavedConfig(): Promise<{ modelId: string; endpoint: string; p
 /** Singleton panel — reuse if already open. */
 let _setupPanel: vscode.WebviewPanel | undefined;
 
-export async function runSetupWizard(extensionUri: vscode.Uri): Promise<void> {
+export async function runSetupWizard(extensionUri: vscode.Uri, onSaved?: () => boolean, onCancelled?: () => void): Promise<void> {
     // If the panel is already open, just bring it to the front.
     if (_setupPanel) {
         _setupPanel.reveal();
@@ -205,10 +205,12 @@ export async function runSetupWizard(extensionUri: vscode.Uri): Promise<void> {
 
     _setupPanel = panel;
     let cancelPoll: (() => void) | undefined;
+    let savedSuccessfully = false;
     panel.onDidDispose(() => {
         _setupPanel = undefined;
         cancelPoll?.();
         cancelPoll = undefined;
+        if (!savedSuccessfully) { onCancelled?.(); }
     });
 
     const render = (c: { found: boolean; version: string }, sv: typeof saved) => {
@@ -350,7 +352,12 @@ export async function runSetupWizard(extensionUri: vscode.Uri): Promise<void> {
                 panel.webview.postMessage({ type: 'saveError', message });
                 return;
             }
+            savedSuccessfully = true;
             panel.dispose();
+            if (onSaved?.()) {
+                void vscode.window.showInformationMessage(`fuseraft configured with ${msg.modelId}.`);
+                return;
+            }
             const next = await vscode.window.showInformationMessage(
                 `fuseraft configured with ${msg.modelId}.`,
                 'Start a Chat'

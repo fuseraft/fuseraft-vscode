@@ -1,0 +1,196 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+const { EventEmitter } = require('node:events');
+const path = require('node:path');
+const os = require('node:os');
+
+class Disposable {
+  constructor(dispose = () => {}) { this.dispose = dispose; }
+  static from(...items) { return new Disposable(() => items.forEach(item => item.dispose())); }
+}
+
+class VsEventEmitter {
+  constructor() { this.listeners = []; this.event = fn => { this.listeners.push(fn); return new Disposable(); }; }
+  fire(value) { this.listeners.forEach(fn => fn(value)); }
+}
+
+function panel() {
+  let onDispose = () => {};
+  let onMessage = () => {};
+  const result = {
+    title: 'fuseraft', visible: true, active: true, htmlChanges: 0, messages: [],
+    onDidDispose: fn => { onDispose = fn; },
+    onDidChangeViewState: () => new Disposable(),
+    dispose: () => { result.disposed = true; onDispose(); },
+    reveal: () => {},
+    receive: msg => onMessage(msg),
+    webview: {
+      cspSource: 'test',
+      asWebviewUri: uri => uri,
+      onDidReceiveMessage: fn => { onMessage = fn; },
+      postMessage: msg => { result.messages.push(msg); return Promise.resolve(true); },
+      set html(value) { this.content = value; result.htmlChanges++; },
+      get html() { return this.content; },
+    },
+  };
+  return result;
+}
+
+const processes = [];
+const panels = [];
+const commands = [];
+const notices = [];
+let configured = true;
+let saveSucceeds = true;
+const vscode = {
+  Disposable, EventEmitter: VsEventEmitter,
+  Uri: { joinPath: (...parts) => parts.join('\\') },
+  TabInputWebview: class { constructor(viewType) { this.viewType = viewType; } },
+  ViewColumn: { One: 1, Beside: 2 },
+  window: {
+    createWebviewPanel: () => { const p = panel(); panels.push(p); return p; },
+    showInformationMessage: (...args) => { notices.push(args); return Promise.resolve(undefined); },
+    tabGroups: { all: [] },
+    state: { focused: true },
+  },
+  workspace: {
+    workspaceFolders: [],
+    onDidChangeConfiguration: () => new Disposable(),
+    getConfiguration: () => ({ get: (_name, fallback) => fallback }),
+  },
+  commands: { executeCommand: (...args) => { commands.push(args); return Promise.resolve(); } },
+};
+const utils = {
+  getBinary: () => 'fuseraft',
+  readApiKeyFromConfig: () => '',
+  getFuseraftHomeEnvOverride: () => ({}),
+  readReplSessions: () => [{ sessionId: 'old-session', modelId: 'old-model' }],
+  fetchModelsViaCli: async () => null,
+  getFuseraftHome: () => path.join(os.tmpdir(), 'fuseraft-nonexistent-setup-test'),
+  checkCli: async () => ({ found: false, version: '' }),
+  writeProviderConfigViaCli: async () => saveSucceeds,
+  storeApiKeyToCliKeychain: async () => true,
+};
+const childProcess = {
+  spawn: (_binary, args, options) => {
+    const proc = new EventEmitter();
+    proc.stdout = new EventEmitter();
+    proc.stdin = { write: () => {} };
+    proc.kill = () => { proc.killed = true; };
+    proc.args = args;
+    proc.options = options;
+    processes.push(proc);
+    return proc;
+  },
+};
+function load(file, replacements) {
+  const original = Module._load;
+  Module._load = function (request, parent, isMain) {
+    if (Object.prototype.hasOwnProperty.call(replacements, request)) { return replacements[request]; }
+    return original.call(this, request, parent, isMain);
+  };
+  try { return require(file); } finally { Module._load = original; }
+}
+const { ReplPanelProvider } = load('../out/replPanelProvider.js', {
+  vscode, child_process: childProcess, './fuseraftUtils': utils,
+  './setupWizard': { isConfigured: () => configured },
+  './skillsTreeProvider': { readSkills: () => [], getSkillsDir: () => '' },
+});
+const { runSetupWizard } = load('../out/setupWizard.js', { vscode, './fuseraftUtils': utils });
+ReplPanelProvider.extensionUri = 'extension';
+
+function reset() {
+  ReplPanelProvider.cancelSetup();
+  for (const p of panels) { if (!p.disposed) { p.dispose(); } }
+  panels.length = 0;
+  processes.length = 0;
+  commands.length = 0;
+  notices.length = 0;
+  vscode.window.tabGroups.all = [];
+  configured = true;
+  saveSucceeds = true;
+}
+
+test('saving setup retries a failed restored chat in the same panel and resumes its session', () => {
+  reset();
+  const p = panel();
+  panels.push(p);
+  ReplPanelProvider.restore(p, { sessionId: 'old-session', bot: 'helper' }, 'workspace');
+  processes[0].stdout.emit('data', Buffer.from('{"type":"session_end"}\n'));
+  assert.equal(ReplPanelProvider.afterSetup(), true);
+  assert.equal(p.disposed, undefined);
+  assert.equal(p.htmlChanges, 2);
+  assert.deepEqual(processes[1].args, ['repl', '--vscode', '--no-banner', '--model', 'old-model', '--resume', 'old-session', '--bot', 'helper']);
+  assert.equal(processes[1].options.cwd, 'workspace');
+  assert.equal(processes[0].killed, true);
+  reset();
+});
+
+test('saving setup does not restart a chat that became ready, even after it exits', () => {
+  reset();
+  const p = panel();
+  panels.push(p);
+  ReplPanelProvider.restore(p, { sessionId: 'old-session' });
+  processes[0].stdout.emit('data', Buffer.from('{"type":"ready","sessionId":"old-session"}\n'));
+  assert.equal(ReplPanelProvider.afterSetup(), false);
+  processes[0].emit('exit');
+  assert.equal(ReplPanelProvider.afterSetup(), false);
+  assert.equal(processes.length, 1);
+  assert.equal(p.htmlChanges, 1);
+  reset();
+});
+
+test('a chat requested before setup resumes after save and is forgotten when setup is cancelled', () => {
+  reset();
+  configured = false;
+  ReplPanelProvider.show('old-model', 'old-session', 'workspace', true, 1);
+  assert.equal(processes.length, 0);
+  assert.equal(commands[0][0], 'fuseraft.setup');
+  configured = true;
+  assert.equal(ReplPanelProvider.afterSetup(), true);
+  assert.deepEqual(processes[0].args, ['repl', '--vscode', '--no-banner', '--model', 'old-model', '--resume', 'old-session']);
+  reset();
+  configured = false;
+  ReplPanelProvider.show('old-model', 'old-session', 'workspace');
+  ReplPanelProvider.cancelSetup();
+  configured = true;
+  assert.equal(ReplPanelProvider.afterSetup(), false);
+  assert.equal(processes.length, 0);
+  reset();
+});
+
+test('a bot requested before setup keeps its identity when a restored tab must close first', async () => {
+  reset();
+  configured = false;
+  ReplPanelProvider.showBot('helper', 'old-session', 'workspace');
+  vscode.window.tabGroups.all = [{ tabs: [{ input: new vscode.TabInputWebview('fuseraftRepl') }] }];
+  vscode.window.tabGroups.close = async () => true;
+  configured = true;
+  assert.equal(ReplPanelProvider.afterSetup(), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(processes[0].args, ['repl', '--vscode', '--no-banner', '--resume', 'old-session', '--bot', 'helper']);
+  reset();
+});
+
+test('setup notifies the chat only after a successful save, not after a failed save or cancellation', async () => {
+  reset();
+  let saved = 0;
+  let cancelled = 0;
+  await runSetupWizard('extension', () => { saved++; return true; }, () => { cancelled++; });
+  const p = panels[0];
+  saveSucceeds = false;
+  await p.receive({ action: 'save', modelId: 'model', endpoint: 'endpoint', provider: 'openai', apiKey: '' });
+  assert.equal(saved, 0);
+  assert.equal(p.messages[0].type, 'saveError');
+  saveSucceeds = true;
+  await p.receive({ action: 'save', modelId: 'model', endpoint: 'endpoint', provider: 'openai', apiKey: '' });
+  assert.equal(saved, 1);
+  assert.equal(cancelled, 0);
+  assert.deepEqual(notices[0], ['fuseraft configured with model.']);
+  await runSetupWizard('extension', () => { saved++; return true; }, () => { cancelled++; });
+  panels[1].dispose();
+  assert.equal(saved, 1);
+  assert.equal(cancelled, 1);
+  reset();
+});

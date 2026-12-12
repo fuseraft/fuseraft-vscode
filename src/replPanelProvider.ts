@@ -123,14 +123,43 @@ export class ReplPanelProvider {
     /** The bot the next panel opens as: passed to the constructor through show, which knows nothing of bots. */
     private static _nextBot: string | undefined;
 
+    private static _waitingForSetup: {
+        model: string; resumeId?: string; cwd?: string; fresh: boolean; column: vscode.ViewColumn; bot?: string;
+    } | undefined;
+
+    static cancelSetup(): void {
+        ReplPanelProvider._waitingForSetup = undefined;
+    }
+
+    /** Continue the requested chat, or retry a restored chat that failed before it was ready. */
+    static afterSetup(): boolean {
+        const waiting = ReplPanelProvider._waitingForSetup;
+        ReplPanelProvider._waitingForSetup = undefined;
+        if (waiting) {
+            ReplPanelProvider._nextBot = waiting.bot;
+            try {
+                ReplPanelProvider.show(waiting.model, waiting.resumeId, waiting.cwd, waiting.fresh, waiting.column);
+            } finally {
+                ReplPanelProvider._nextBot = undefined;
+            }
+            return true;
+        }
+        const cur = ReplPanelProvider._current;
+        if (!cur?._startupFailed) { return false; }
+        cur._retryStartup();
+        return true;
+    }
+
     static show(model: string, resumeId?: string, cwd?: string, fresh = false, column = vscode.ViewColumn.Beside): void {
         if (ReplPanelProvider._opening) { return; }
         // Without a provider the CLI exits as soon as it starts, leaving a chat you can't type in; set one up first.
-        // The wizard offers to start a chat once it's saved.
+        // Remember the requested chat until the wizard has saved the configuration.
         if ((!ReplPanelProvider._current || ReplPanelProvider._current._exited) && !isConfigured()) {
+            ReplPanelProvider._waitingForSetup = { model, resumeId, cwd, fresh, column, bot: ReplPanelProvider._nextBot };
             void vscode.commands.executeCommand('fuseraft.setup');
             return;
         }
+        ReplPanelProvider._waitingForSetup = undefined;
         if (ReplPanelProvider._current) {
             const cur = ReplPanelProvider._current;
             if (!fresh && (!resumeId || cur._sessionId === resumeId)) {
@@ -155,12 +184,19 @@ export class ReplPanelProvider {
             if (stale.length > 0) {
                 const id = !fresh && !resumeId ? ReplPanelProvider.memento?.get<string>(SESSION_KEY) : undefined;
                 const saved = id ? readReplSessions().find(s => s.sessionId === id) : undefined;
+                const bot = ReplPanelProvider._nextBot;
                 const opening: { then: ((cur: ReplPanelProvider) => void)[] } = { then: [] };
                 ReplPanelProvider._opening = opening;
                 // The old tab is closed before the new panel opens: closed after, it can take the new one with it.
                 void Promise.resolve(vscode.window.tabGroups.close(stale)).then(() => true, () => false).then(() => {
                     ReplPanelProvider._opening = undefined;
-                    const cur = ReplPanelProvider._open(saved?.modelId ?? model, saved?.sessionId ?? resumeId, cwd, column);
+                    ReplPanelProvider._nextBot = bot;
+                    let cur: ReplPanelProvider;
+                    try {
+                        cur = ReplPanelProvider._open(saved?.modelId ?? model, saved?.sessionId ?? resumeId, cwd, column);
+                    } finally {
+                        ReplPanelProvider._nextBot = undefined;
+                    }
                     opening.then.forEach(f => f(cur));
                 });
                 return;
@@ -283,6 +319,8 @@ export class ReplPanelProvider {
     private _alive = false;
     /** Set once the CLI process has gone; before that a chat counts as live, even while it's still starting. */
     private _exited = false;
+    private _startupFailed = false;
+    private _model: string;
     /** Session ID of the currently running session (set to resumeId when resuming). */
     private _sessionId: string | undefined;
     /** Set once the CLI's own session_end event has been relayed, so the exit handler doesn't send a second one. */
@@ -302,6 +340,7 @@ export class ReplPanelProvider {
 
     private constructor(panel: vscode.WebviewPanel, model: string, resumeId?: string, cwd?: string) {
         this._panel    = panel;
+        this._model    = model;
         this._sessionId = resumeId;   // refined to actual sessionId once CLI emits 'ready'
         this._cwd      = cwd;
         this._bot      = ReplPanelProvider._nextBot;
@@ -509,6 +548,7 @@ export class ReplPanelProvider {
                         }
                         if (evt.type === 'session_end') {
                             this._sessionEndSent = true;
+                            if (!this._alive) { this._startupFailed = true; }
                         }
                         if (evt.type === 'copy' && typeof evt.text === 'string') {
                             void vscode.env.clipboard.writeText(evt.text);
@@ -536,6 +576,7 @@ export class ReplPanelProvider {
         });
 
         this._proc.on('exit', () => {
+            if (!this._alive) { this._startupFailed = true; }
             this._alive = false;
             this._exited = true;
             this._fireStatus();
@@ -547,6 +588,7 @@ export class ReplPanelProvider {
         this._proc.on('error', (err: Error) => {
             // A CLI that couldn't be started emits no exit.
             this._exited = true;
+            if (!this._alive) { this._startupFailed = true; }
             try {
                 this._post({ type: 'error', text: err.message });
                 if (!this._sessionEndSent) { this._sessionEndSent = true; this._post({ type: 'session_end' }); }
@@ -649,9 +691,29 @@ export class ReplPanelProvider {
         this._buf = '';
         this._alive = false;
         this._exited = false;
+        this._startupFailed = false;
         this._sessionEndSent = false;
         this._sessionId = sessionId;
+        this._model = saved.modelId;
         this._spawn(saved.modelId, sessionId, this._cwd);
+    }
+
+    private _retryStartup(): void {
+        const old = this._proc;
+        old?.removeAllListeners();
+        old?.stdout?.removeAllListeners();
+        old?.kill();
+        this._proc = undefined;
+        this._buf = '';
+        this._alive = false;
+        this._exited = false;
+        this._startupFailed = false;
+        this._sessionEndSent = false;
+        this._pending = [];
+        this._panel.webview.html = this._html();
+        this._spawn(this._model, this._sessionId, this._cwd);
+        this._fetchModels(this._cwd);
+        this._fetchSkills();
     }
 
     private _postActiveFile(): void {
