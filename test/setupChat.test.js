@@ -121,12 +121,12 @@ test('saving setup retries a failed restored chat in the same panel and resumes 
   reset();
   const p = panel();
   panels.push(p);
-  ReplPanelProvider.restore(p, { sessionId: 'old-session', bot: 'helper' }, 'workspace');
+  ReplPanelProvider.restore(p, { sessionId: 'old-session' }, 'workspace');
   processes[0].stdout.emit('data', Buffer.from('{"type":"session_end"}\n'));
   assert.equal(ReplPanelProvider.afterSetup(), true);
   assert.equal(p.disposed, undefined);
   assert.equal(p.htmlChanges, 2);
-  assert.deepEqual(processes[1].args, ['repl', '--vscode', '--no-banner', '--model', 'old-model', '--resume', 'old-session', '--bot', 'helper']);
+  assert.deepEqual(processes[1].args, ['repl', '--vscode', '--no-banner', '--model', 'old-model', '--resume', 'old-session']);
   assert.equal(processes[1].options.cwd, 'workspace');
   assert.equal(processes[0].killed, true);
   reset();
@@ -165,16 +165,13 @@ test('a chat requested before setup resumes after save and is forgotten when set
   reset();
 });
 
-test('a bot requested before setup keeps its identity when a restored tab must close first', async () => {
+test('a bot chat tab kept by an older version is closed, not resumed as a plain chat', () => {
   reset();
-  configured = false;
-  ReplPanelProvider.showBot('helper', 'old-session', 'workspace');
-  vscode.window.tabGroups.all = [{ tabs: [{ input: new vscode.TabInputWebview('fuseraftRepl') }] }];
-  vscode.window.tabGroups.close = async () => true;
-  configured = true;
-  assert.equal(ReplPanelProvider.afterSetup(), true);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(processes[0].args, ['repl', '--vscode', '--no-banner', '--resume', 'old-session', '--bot', 'helper']);
+  const p = panel();
+  panels.push(p);
+  ReplPanelProvider.restore(p, { sessionId: 'old-session', bot: 'helper' }, 'workspace');
+  assert.equal(p.disposed, true);
+  assert.equal(processes.length, 0);
   reset();
 });
 
