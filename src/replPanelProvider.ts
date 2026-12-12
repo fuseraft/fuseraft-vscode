@@ -131,22 +131,31 @@ export class ReplPanelProvider {
         ReplPanelProvider._waitingForSetup = undefined;
     }
 
-    /** Continue the requested chat, or retry a restored chat that failed before it was ready. */
-    static afterSetup(): boolean {
+    /** The model setup just saved, for the chat show opens next: it wins over a resumed session's own model. */
+    private static _setupModel: string | undefined;
+
+    /**
+     * Continue the requested chat, or retry a restored chat that failed before it was ready. Either runs on
+     * <paramref name="modelId"/>, the model setup saved: a session's old one may belong to the provider it replaced.
+     */
+    static afterSetup(modelId?: string): boolean {
+        const model = modelId || undefined;
         const waiting = ReplPanelProvider._waitingForSetup;
         ReplPanelProvider._waitingForSetup = undefined;
         if (waiting) {
             ReplPanelProvider._nextBot = waiting.bot;
+            ReplPanelProvider._setupModel = model;
             try {
-                ReplPanelProvider.show(waiting.model, waiting.resumeId, waiting.cwd, waiting.fresh, waiting.column);
+                ReplPanelProvider.show(model ?? waiting.model, waiting.resumeId, waiting.cwd, waiting.fresh, waiting.column);
             } finally {
                 ReplPanelProvider._nextBot = undefined;
+                ReplPanelProvider._setupModel = undefined;
             }
             return true;
         }
         const cur = ReplPanelProvider._current;
         if (!cur?._startupFailed) { return false; }
-        cur._retryStartup();
+        cur._retryStartup(model);
         return true;
     }
 
@@ -185,6 +194,7 @@ export class ReplPanelProvider {
                 const id = !fresh && !resumeId ? ReplPanelProvider.memento?.get<string>(SESSION_KEY) : undefined;
                 const saved = id ? readReplSessions().find(s => s.sessionId === id) : undefined;
                 const bot = ReplPanelProvider._nextBot;
+                const setupModel = ReplPanelProvider._setupModel;
                 const opening: { then: ((cur: ReplPanelProvider) => void)[] } = { then: [] };
                 ReplPanelProvider._opening = opening;
                 // The old tab is closed before the new panel opens: closed after, it can take the new one with it.
@@ -193,7 +203,7 @@ export class ReplPanelProvider {
                     ReplPanelProvider._nextBot = bot;
                     let cur: ReplPanelProvider;
                     try {
-                        cur = ReplPanelProvider._open(saved?.modelId ?? model, saved?.sessionId ?? resumeId, cwd, column);
+                        cur = ReplPanelProvider._open(setupModel ?? saved?.modelId ?? model, saved?.sessionId ?? resumeId, cwd, column);
                     } finally {
                         ReplPanelProvider._nextBot = undefined;
                     }
@@ -698,7 +708,8 @@ export class ReplPanelProvider {
         this._spawn(saved.modelId, sessionId, this._cwd);
     }
 
-    private _retryStartup(): void {
+    private _retryStartup(model?: string): void {
+        if (model) { this._model = model; }
         const old = this._proc;
         old?.removeAllListeners();
         old?.stdout?.removeAllListeners();

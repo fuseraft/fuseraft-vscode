@@ -170,7 +170,9 @@ async function readSavedConfig(): Promise<{ modelId: string; endpoint: string; p
 /** Singleton panel — reuse if already open. */
 let _setupPanel: vscode.WebviewPanel | undefined;
 
-export async function runSetupWizard(extensionUri: vscode.Uri, onSaved?: () => boolean, onCancelled?: () => void): Promise<void> {
+export async function runSetupWizard(
+    extensionUri: vscode.Uri, onSaved?: (modelId: string) => boolean, onCancelled?: () => void
+): Promise<void> {
     // If the panel is already open, just bring it to the front.
     if (_setupPanel) {
         _setupPanel.reveal();
@@ -206,11 +208,15 @@ export async function runSetupWizard(extensionUri: vscode.Uri, onSaved?: () => b
     _setupPanel = panel;
     let cancelPoll: (() => void) | undefined;
     let savedSuccessfully = false;
+    // Closed while a save is still running, the wizard isn't cancelled yet: the save's outcome decides.
+    let saving = false;
+    let disposed = false;
     panel.onDidDispose(() => {
+        disposed = true;
         _setupPanel = undefined;
         cancelPoll?.();
         cancelPoll = undefined;
-        if (!savedSuccessfully) { onCancelled?.(); }
+        if (!savedSuccessfully && !saving) { onCancelled?.(); }
     });
 
     const render = (c: { found: boolean; version: string }, sv: typeof saved) => {
@@ -345,16 +351,24 @@ export async function runSetupWizard(extensionUri: vscode.Uri, onSaved?: () => b
             const result = await testConnection(msg.modelId, msg.endpoint, actualProvider, apiKey);
             panel.webview.postMessage({ type: 'testResult', result });
         } else if (msg.action === 'save') {
+            saving = true;
             try {
                 await writeUserConfig(msg.modelId, msg.endpoint, actualProvider, msg.apiKey);
             } catch (err: unknown) {
+                saving = false;
                 const message = err instanceof Error ? err.message : String(err);
-                panel.webview.postMessage({ type: 'saveError', message });
+                if (!disposed) {
+                    panel.webview.postMessage({ type: 'saveError', message });
+                } else {
+                    onCancelled?.();
+                    void vscode.window.showErrorMessage(`fuseraft setup wasn't saved: ${message}`);
+                }
                 return;
             }
+            saving = false;
             savedSuccessfully = true;
-            panel.dispose();
-            if (onSaved?.()) {
+            if (!disposed) { panel.dispose(); }
+            if (onSaved?.(msg.modelId)) {
                 void vscode.window.showInformationMessage(`fuseraft configured with ${msg.modelId}.`);
                 return;
             }

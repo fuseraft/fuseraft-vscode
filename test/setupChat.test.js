@@ -43,6 +43,8 @@ const commands = [];
 const notices = [];
 let configured = true;
 let saveSucceeds = true;
+let saveGate = null;
+const errors = [];
 const vscode = {
   Disposable, EventEmitter: VsEventEmitter,
   Uri: { joinPath: (...parts) => parts.join('\\') },
@@ -51,6 +53,7 @@ const vscode = {
   window: {
     createWebviewPanel: () => { const p = panel(); panels.push(p); return p; },
     showInformationMessage: (...args) => { notices.push(args); return Promise.resolve(undefined); },
+    showErrorMessage: (...args) => { errors.push(args); return Promise.resolve(undefined); },
     tabGroups: { all: [] },
     state: { focused: true },
   },
@@ -69,7 +72,7 @@ const utils = {
   fetchModelsViaCli: async () => null,
   getFuseraftHome: () => path.join(os.tmpdir(), 'fuseraft-nonexistent-setup-test'),
   checkCli: async () => ({ found: false, version: '' }),
-  writeProviderConfigViaCli: async () => saveSucceeds,
+  writeProviderConfigViaCli: async () => { if (saveGate) { await saveGate; } return saveSucceeds; },
   storeApiKeyToCliKeychain: async () => true,
 };
 const childProcess = {
@@ -107,6 +110,8 @@ function reset() {
   processes.length = 0;
   commands.length = 0;
   notices.length = 0;
+  errors.length = 0;
+  saveGate = null;
   vscode.window.tabGroups.all = [];
   configured = true;
   saveSucceeds = true;
@@ -134,7 +139,7 @@ test('saving setup does not restart a chat that became ready, even after it exit
   ReplPanelProvider.restore(p, { sessionId: 'old-session' });
   processes[0].stdout.emit('data', Buffer.from('{"type":"ready","sessionId":"old-session"}\n'));
   assert.equal(ReplPanelProvider.afterSetup(), false);
-  processes[0].emit('exit');
+  processes[0].emit('close');
   assert.equal(ReplPanelProvider.afterSetup(), false);
   assert.equal(processes.length, 1);
   assert.equal(p.htmlChanges, 1);
@@ -192,5 +197,70 @@ test('setup notifies the chat only after a successful save, not after a failed s
   panels[1].dispose();
   assert.equal(saved, 1);
   assert.equal(cancelled, 1);
+  reset();
+});
+
+test('a failed restored chat restarts on the model setup saved, not its old one', () => {
+  reset();
+  const p = panel();
+  panels.push(p);
+  ReplPanelProvider.restore(p, { sessionId: 'old-session' }, 'workspace');
+  processes[0].stdout.emit('data', Buffer.from('{"type":"session_end"}\n'));
+  assert.equal(ReplPanelProvider.afterSetup('new-model'), true);
+  assert.deepEqual(processes[1].args, ['repl', '--vscode', '--no-banner', '--model', 'new-model', '--resume', 'old-session']);
+  reset();
+});
+
+test('a chat requested before setup resumes its session on the model setup saved', () => {
+  reset();
+  configured = false;
+  ReplPanelProvider.show('old-model', 'old-session', 'workspace', true, 1);
+  configured = true;
+  assert.equal(ReplPanelProvider.afterSetup('new-model'), true);
+  assert.deepEqual(processes[0].args, ['repl', '--vscode', '--no-banner', '--model', 'new-model', '--resume', 'old-session']);
+  reset();
+});
+
+function gate() {
+  let open;
+  const promise = new Promise(resolve => { open = resolve; });
+  return { promise, open };
+}
+
+test('closing setup while it saves still opens the requested chat once the save succeeds', async () => {
+  reset();
+  configured = false;
+  ReplPanelProvider.show('old-model', 'old-session', 'workspace', true, 1);
+  await runSetupWizard('extension', modelId => ReplPanelProvider.afterSetup(modelId), () => ReplPanelProvider.cancelSetup());
+  const wizard = panels[0];
+  const g = gate();
+  saveGate = g.promise;
+  const saving = wizard.receive({ action: 'save', modelId: 'new-model', endpoint: 'endpoint', provider: 'openai', apiKey: '' });
+  wizard.dispose();
+  configured = true;
+  g.open();
+  await saving;
+  assert.deepEqual(processes[0].args, ['repl', '--vscode', '--no-banner', '--model', 'new-model', '--resume', 'old-session']);
+  reset();
+});
+
+test('closing setup while it saves cancels the chat, and says so, when the save fails', async () => {
+  reset();
+  let saved = 0;
+  let cancelled = 0;
+  await runSetupWizard('extension', () => { saved++; return true; }, () => { cancelled++; });
+  const wizard = panels[0];
+  const g = gate();
+  saveGate = g.promise;
+  saveSucceeds = false;
+  const saving = wizard.receive({ action: 'save', modelId: 'model', endpoint: 'endpoint', provider: 'openai', apiKey: '' });
+  wizard.dispose();
+  assert.equal(cancelled, 0);
+  g.open();
+  await saving;
+  assert.equal(saved, 0);
+  assert.equal(cancelled, 1);
+  assert.equal(wizard.messages.some(m => m.type === 'saveError'), false);
+  assert.equal(errors.length, 1);
   reset();
 });
