@@ -575,7 +575,7 @@ export class ReplPanelProvider {
             }
         });
 
-        this._proc.on('exit', () => {
+        this._proc.on('close', () => {
             if (!this._alive) { this._startupFailed = true; }
             this._alive = false;
             this._exited = true;
