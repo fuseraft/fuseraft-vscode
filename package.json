@@ -214,84 +214,6 @@
         "category": "fuseraft"
       },
       {
-        "command": "fuseraft.botNew",
-        "title": "New Bot",
-        "category": "fuseraft",
-        "icon": "$(add)"
-      },
-      {
-        "command": "fuseraft.refreshBots",
-        "title": "Refresh Bots",
-        "category": "fuseraft",
-        "icon": "$(refresh)"
-      },
-      {
-        "command": "fuseraft.botTick",
-        "title": "Run Bot Triggers",
-        "category": "fuseraft",
-        "icon": "$(play-circle)"
-      },
-      {
-        "command": "fuseraft.botChat",
-        "title": "Chat with Bot",
-        "category": "fuseraft",
-        "icon": "$(comment-discussion)"
-      },
-      {
-        "command": "fuseraft.botWake",
-        "title": "Wake Bot…",
-        "category": "fuseraft",
-        "icon": "$(play)"
-      },
-      {
-        "command": "fuseraft.botLog",
-        "title": "Show Bot Log",
-        "category": "fuseraft",
-        "icon": "$(history)"
-      },
-      {
-        "command": "fuseraft.botNotes",
-        "title": "Open Bot Notes",
-        "category": "fuseraft",
-        "icon": "$(note)"
-      },
-      {
-        "command": "fuseraft.botOpenFile",
-        "title": "Open Bot File",
-        "category": "fuseraft",
-        "icon": "$(go-to-file)"
-      },
-      {
-        "command": "fuseraft.botSend",
-        "title": "Send Bot a Message…",
-        "category": "fuseraft",
-        "icon": "$(mail)"
-      },
-      {
-        "command": "fuseraft.botEnable",
-        "title": "Enable Bot…",
-        "category": "fuseraft",
-        "icon": "$(shield)"
-      },
-      {
-        "command": "fuseraft.botPause",
-        "title": "Pause Bot",
-        "category": "fuseraft",
-        "icon": "$(debug-pause)"
-      },
-      {
-        "command": "fuseraft.botResume",
-        "title": "Resume Bot",
-        "category": "fuseraft",
-        "icon": "$(debug-start)"
-      },
-      {
-        "command": "fuseraft.botRemove",
-        "title": "Remove Bot…",
-        "category": "fuseraft",
-        "icon": "$(trash)"
-      },
-      {
         "command": "fuseraft.crewTake",
         "title": "Run the Crew Here",
         "category": "fuseraft",
@@ -302,30 +224,6 @@
         "title": "Hand Off the Crew",
         "category": "fuseraft",
         "icon": "$(debug-disconnect)"
-      },
-      {
-        "command": "fuseraft.botApprove",
-        "title": "Approve Once",
-        "category": "fuseraft",
-        "icon": "$(check)"
-      },
-      {
-        "command": "fuseraft.botApproveAlways",
-        "title": "Approve Always",
-        "category": "fuseraft",
-        "icon": "$(check-all)"
-      },
-      {
-        "command": "fuseraft.botDeny",
-        "title": "Deny…",
-        "category": "fuseraft",
-        "icon": "$(close)"
-      },
-      {
-        "command": "fuseraft.botAnswer",
-        "title": "Answer…",
-        "category": "fuseraft",
-        "icon": "$(reply)"
       }
     ],
     "viewsContainers": {
@@ -343,11 +241,6 @@
           "id": "fuseraft.chats",
           "name": "Chats",
           "icon": "$(comment-discussion)"
-        },
-        {
-          "id": "fuseraft.bots",
-          "name": "Bots",
-          "icon": "$(hubot)"
         },
         {
           "id": "fuseraft.memory",
@@ -385,10 +278,6 @@
       {
         "view": "fuseraft.mcp",
         "contents": "No MCP servers yet.\n\n[Add MCP Server](command:fuseraft.mcpAdd)\n\nAn MCP server gives agents tools of its own, such as a database or a ticket tracker. Every new chat connects the servers listed here."
-      },
-      {
-        "view": "fuseraft.bots",
-        "contents": "Bots are agents that keep working toward a goal on their own: woken by a schedule, a failed CI run, a new issue or another bot. They only do what you've allowed, and ask you about the rest.\n[New Bot](command:fuseraft.botNew)\n[Learn more](https://fuseraft.ai/fuseraft-cli/bots/)"
       }
     ],
     "menus": {
@@ -457,21 +346,6 @@
           "command": "fuseraft.refreshMcp",
           "when": "view == fuseraft.mcp",
           "group": "navigation"
-        },
-        {
-          "command": "fuseraft.botNew",
-          "when": "view == fuseraft.bots",
-          "group": "navigation@1"
-        },
-        {
-          "command": "fuseraft.botTick",
-          "when": "view == fuseraft.bots",
-          "group": "navigation@2"
-        },
-        {
-          "command": "fuseraft.refreshBots",
-          "when": "view == fuseraft.bots",
-          "group": "navigation@3"
         }
       ],
       "view/item/context": [
@@ -559,121 +433,6 @@
           "command": "fuseraft.mcpRemove",
           "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\.saved\\./",
           "group": "2_danger"
-        },
-        {
-          "command": "fuseraft.botChat",
-          "when": "view == fuseraft.bots && viewItem =~ /^bot\\./",
-          "group": "inline@1"
-        },
-        {
-          "command": "fuseraft.botWake",
-          "when": "view == fuseraft.bots && viewItem =~ /^bot\\./",
-          "group": "inline@2"
-        },
-        {
-          "command": "fuseraft.botChat",
-          "when": "view == fuseraft.bots && viewItem =~ /^bot\\./",
-          "group": "1_bot@1"
-        },
-        {
-          "command": "fuseraft.botWake",
-          "when": "view == fuseraft.bots && viewItem =~ /^bot\\./",
-          "group": "1_bot@2"
-        },
-        {
-          "command": "fuseraft.botSend",
-          "when": "view == fuseraft.bots && viewItem =~ /^bot\\./",
-          "group": "1_bot@3"
-        },
-        {
-          "command": "fuseraft.botLog",
-          "when": "view == fuseraft.bots && viewItem =~ /^bot\\./",
-          "group": "2_info@1"
-        },
-        {
-          "command": "fuseraft.botNotes",
-          "when": "view == fuseraft.bots && viewItem =~ /^bot\\./",
-          "group": "2_info@2"
-        },
-        {
-          "command": "fuseraft.botOpenFile",
-          "when": "view == fuseraft.bots && viewItem =~ /^bot\\./",
-          "group": "2_info@3"
-        },
-        {
-          "command": "fuseraft.botEnable",
-          "when": "view == fuseraft.bots && viewItem == bot.off",
-          "group": "inline"
-        },
-        {
-          "command": "fuseraft.botEnable",
-          "when": "view == fuseraft.bots && viewItem == bot.off",
-          "group": "3_state@0"
-        },
-        {
-          "command": "fuseraft.botPause",
-          "when": "view == fuseraft.bots && viewItem == bot.running",
-          "group": "3_state@1"
-        },
-        {
-          "command": "fuseraft.botResume",
-          "when": "view == fuseraft.bots && viewItem == bot.paused",
-          "group": "3_state@1"
-        },
-        {
-          "command": "fuseraft.botRemove",
-          "when": "view == fuseraft.bots && viewItem =~ /^bot\\./",
-          "group": "9_danger@1"
-        },
-        {
-          "command": "fuseraft.botApprove",
-          "when": "view == fuseraft.bots && viewItem =~ /^botInbox\\.approval/",
-          "group": "inline@1"
-        },
-        {
-          "command": "fuseraft.botDeny",
-          "when": "view == fuseraft.bots && viewItem =~ /^botInbox\\.approval/",
-          "group": "inline@3"
-        },
-        {
-          "command": "fuseraft.botAnswer",
-          "when": "view == fuseraft.bots && viewItem == botInbox.question",
-          "group": "inline@1"
-        },
-        {
-          "command": "fuseraft.botApprove",
-          "when": "view == fuseraft.bots && viewItem =~ /^botInbox\\.approval/",
-          "group": "1_answer@1"
-        },
-        {
-          "command": "fuseraft.botApproveAlways",
-          "when": "view == fuseraft.bots && viewItem == botInbox.approval.always",
-          "group": "1_answer@2"
-        },
-        {
-          "command": "fuseraft.botDeny",
-          "when": "view == fuseraft.bots && viewItem =~ /^botInbox\\.approval/",
-          "group": "1_answer@3"
-        },
-        {
-          "command": "fuseraft.botAnswer",
-          "when": "view == fuseraft.bots && viewItem == botInbox.question",
-          "group": "1_answer@1"
-        },
-        {
-          "command": "fuseraft.botLog",
-          "when": "view == fuseraft.bots && viewItem == botRun",
-          "group": "inline@1"
-        },
-        {
-          "command": "fuseraft.crewTake",
-          "when": "view == fuseraft.bots && viewItem =~ /^crew\\.(elsewhere|unavailable)$/",
-          "group": "inline@1"
-        },
-        {
-          "command": "fuseraft.crewRelease",
-          "when": "view == fuseraft.bots && viewItem == crew.here",
-          "group": "inline@1"
         }
       ],
       "commandPalette": [
@@ -711,26 +470,6 @@
         },
         {
           "command": "fuseraft.mcpLog",
-          "when": "false"
-        },
-        {
-          "command": "fuseraft.botApprove",
-          "when": "false"
-        },
-        {
-          "command": "fuseraft.botApproveAlways",
-          "when": "false"
-        },
-        {
-          "command": "fuseraft.botDeny",
-          "when": "false"
-        },
-        {
-          "command": "fuseraft.botAnswer",
-          "when": "false"
-        },
-        {
-          "command": "fuseraft.refreshBots",
           "when": "false"
         }
       ],

@@ -503,7 +503,7 @@ export interface ReplSessionInfo {
     /** A name the CLI generated from the first exchange; shown when there's no title. */
     autoTitle?: string;
     cwd: string;
-    /** The bot whose conversation this is (`repl --bot`): opened from the Bots view, never as a plain chat. */
+    /** The bot whose conversation this is (`repl --bot`): never resumed as a plain chat. */
     bot?: string;
 }
 

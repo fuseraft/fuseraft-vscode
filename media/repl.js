@@ -1560,7 +1560,7 @@ window.addEventListener('message',evt=>{
       if(msg.model) selectModel(msg.model);
       sessionReady=true;
       // Kept so a window reload can resume this chat in the panel VS Code restores.
-      try { vscode.setState({ ...(vscode.getState()||{}), sessionId, bot: msg.bot || null }); } catch { /* state unavailable */ }
+      try { vscode.setState({ ...(vscode.getState()||{}), sessionId, bot: null }); } catch { /* state unavailable */ }
       setEnabled(!isStreaming);
       // A command sent while the chat was starting (see run_command) goes now.
       flushQueue();
