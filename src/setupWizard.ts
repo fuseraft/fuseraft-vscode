@@ -311,7 +311,7 @@ export async function runSetupWizard(extensionUri: vscode.Uri): Promise<void> {
             const plaintextKey = readPlaintextKey();
             if (plaintextKey) {
                 const stored = await storeApiKeyToCliKeychain(plaintextKey);
-                if (stored) {
+                if (stored.ok) {
                     try {
                         const raw = fs.readFileSync(getConfigPath(), 'utf8');
                         const cfg = JSON.parse(raw);
@@ -546,8 +546,8 @@ async function writeUserConfig(modelId: string, endpoint: string, provider: stri
     }
     if (apiKey) {
         const stored = await storeApiKeyToCliKeychain(apiKey);
-        if (!stored) {
-            throw new Error('Failed to store the API key in the OS keychain. Your key was not saved.');
+        if (!stored.ok) {
+            throw new Error(stored.message ?? 'Failed to store the API key in the OS keychain. Your key was not saved.');
         }
     }
 }

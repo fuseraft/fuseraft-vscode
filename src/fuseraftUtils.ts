@@ -6,6 +6,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { execFile } from 'child_process';
 import { stripMessageContext } from './editorContext';
+import { cliErrorText } from './cliOutput';
 
 let outputChannel: vscode.OutputChannel | undefined;
 
@@ -46,17 +47,26 @@ function probeCliVersion(binary: string): Promise<CliCheckResult> {
 /**
  * Store an API key in the CLI's OS keychain by calling `fuseraft keychain --set`
  * with FUSERAFT_API_KEY injected into the subprocess environment.
- * Returns true on success, false if the CLI is not found or the write failed.
+ * On failure, `message` is what the CLI said went wrong, when it said anything.
  */
-export async function storeApiKeyToCliKeychain(apiKey: string): Promise<boolean> {
+export async function storeApiKeyToCliKeychain(apiKey: string): Promise<{ ok: boolean; message?: string }> {
     return new Promise(resolve => {
         const binary = getBinary();
         const env: NodeJS.ProcessEnv = { ...process.env, FUSERAFT_API_KEY: apiKey, ...getFuseraftHomeEnvOverride() };
-        execFile(binary, ['keychain', '--set'], { env, timeout: 5000 }, (err) => {
-            resolve(!err);
+        // Long enough to answer a keyring unlock prompt.
+        execFile(binary, ['keychain', '--set'], { env, timeout: KEYCHAIN_STORE_TIMEOUT_MS }, (err, stdout, stderr) => {
+            if (!err) { resolve({ ok: true }); return; }
+            if (err.killed) {
+                resolve({ ok: false, message: `The OS keychain didn't answer within ${KEYCHAIN_STORE_TIMEOUT_MS / 1000} seconds. If your keyring is locked, unlock it and try again.` });
+                return;
+            }
+            resolve({ ok: false, message: cliErrorText(`${stdout ?? ''}\n${stderr ?? ''}`) || undefined });
         });
     });
 }
+
+const KEYCHAIN_STORE_TIMEOUT_MS = 60_000;
+
 
 /**
  * Retrieve the API key from the CLI's OS keychain by calling `fuseraft keychain --get`: the configured
