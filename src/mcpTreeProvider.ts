@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
-import { getFuseraftHome } from './fuseraftUtils';
+import { getFuseraftHome, getGlobalConfigPath, GLOBAL_CONFIG_GLOB } from './fuseraftUtils';
 
 /** The variable fuseraft reads servers from when whatever launched it provides them (fuseraft 1.24+). */
 export const LAUNCHER_ENV_VAR = 'FUSERAFT_MCP_SERVERS';
@@ -14,12 +14,12 @@ export interface McpServerInfo {
     oauth: boolean;
     /** Only the names: a header's value is often a token. */
     headerNames: string[];
-    /** 'saved' by /mcp add in ~/.fuseraft/config; 'launcher' from FUSERAFT_MCP_SERVERS. */
+    /** 'saved' by /mcp add in ~/.fuseraft/settings.json; 'launcher' from FUSERAFT_MCP_SERVERS. */
     source: 'saved' | 'launcher';
 }
 
 export function getConfigPath(): string {
-    return path.join(getFuseraftHome(), 'config');
+    return getGlobalConfigPath();
 }
 
 // The CLI writes these entries with PascalCase names but reads them case-insensitively, so this does too.
@@ -134,9 +134,8 @@ export class McpTreeProvider implements vscode.TreeDataProvider<McpServerNode>, 
 
     // /mcp add and /mcp remove in any chat, the terminal REPL and `fuseraft settings` all write this file.
     private watchConfig(): void {
-        const configPath = getConfigPath();
         this.watcher = vscode.workspace.createFileSystemWatcher(
-            new vscode.RelativePattern(vscode.Uri.file(path.dirname(configPath)), path.basename(configPath)));
+            new vscode.RelativePattern(vscode.Uri.file(getFuseraftHome()), GLOBAL_CONFIG_GLOB));
         this.watcher.onDidChange(() => this.refresh());
         this.watcher.onDidCreate(() => this.refresh());
         this.watcher.onDidDelete(() => this.refresh());

@@ -6,7 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { FileIndex } from './fileSuggestions';
 import {
-    getBinary, readApiKeyFromConfig, fetchModelsViaCli, getFuseraftHomeEnvOverride, readReplSessions, getFuseraftHome,
+    getBinary, readApiKeyFromConfig, fetchModelsViaCli, getFuseraftHomeEnvOverride, readReplSessions, getFuseraftHome, getGlobalConfigPath,
     filterReplSessionsToWorkspace, sessionTitle, formatRelativeTime,
 } from './fuseraftUtils';
 import { readSkills, getSkillsDir } from './skillsTreeProvider';
@@ -505,7 +505,7 @@ export class ReplPanelProvider {
         // Inherit the full environment. Inject FUSERAFT_API_KEY from the saved
         // config only when the variable is not already present — an explicitly
         // set env var always takes priority.  On Windows the CLI subprocess may
-        // not resolve ~/.fuseraft/config through the same home-directory path
+        // not resolve ~/.fuseraft/settings.json through the same home-directory path
         // that the extension used when writing it, so the env var is the
         // reliable channel for the key.
         const configKey = readApiKeyFromConfig();
@@ -1016,7 +1016,7 @@ function readReplShellContainer(): boolean {
 
 function readReplSetting(name: string): unknown {
     try {
-        const cfg = JSON.parse(fs.readFileSync(path.join(getFuseraftHome(), 'config'), 'utf8'));
+        const cfg = JSON.parse(fs.readFileSync(getGlobalConfigPath(), 'utf8'));
         return cfg?.repl?.[name];
     } catch {
         return undefined;

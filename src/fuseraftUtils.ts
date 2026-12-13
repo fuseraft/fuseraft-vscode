@@ -155,20 +155,37 @@ export function getFuseraftHome(): string {
  * environment variable set. Empty object when unconfigured, so an existing
  * FUSERAFT_HOME in the parent environment passes through untouched.
  */
+/** The global config's file names: the CLI renames a leftover `config` to `settings.json` the next time it reads it. */
+export const GLOBAL_CONFIG_NAMES = ['settings.json', 'config'] as const;
+
+/**
+ * The global config file: `settings.json`, or a `config` the CLI hasn't renamed yet. The extension doesn't rename
+ * it itself, so an older CLI that only knows `config` keeps its settings.
+ */
+export function getGlobalConfigPath(): string {
+    const home = getFuseraftHome();
+    const current = path.join(home, 'settings.json');
+    const legacy = path.join(home, 'config');
+    return !fs.existsSync(current) && fs.existsSync(legacy) ? legacy : current;
+}
+
+/** A glob for both of the global config's file names, for file watchers. */
+export const GLOBAL_CONFIG_GLOB = `{${GLOBAL_CONFIG_NAMES.join(',')}}`;
+
 export function getFuseraftHomeEnvOverride(): NodeJS.ProcessEnv {
     const configured = vscode.workspace.getConfiguration('fuseraft').get<string>('homeDir', '').trim();
     return configured ? { FUSERAFT_HOME: getFuseraftHome() } : {};
 }
 
 /**
- * Read the plaintext API key from <fuseraft home>/config, if one is stored there.
+ * Read the plaintext API key from the global config, if one is stored there.
  * Returns an empty string when the file is absent, unreadable, or has no key.
  * Used to inject FUSERAFT_API_KEY into child processes and terminals so the
  * CLI can always find the key even when it can't locate the config file
  * (common on Windows where home-directory resolution differs between shells).
  */
 export function readApiKeyFromConfig(): string {
-    const configPath = path.join(getFuseraftHome(), 'config');
+    const configPath = getGlobalConfigPath();
     try {
         if (!fs.existsSync(configPath)) { return ''; }
         const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -193,7 +210,7 @@ export interface ProviderFields {
 }
 
 /**
- * Extracts provider connection fields from a parsed ~/.fuseraft/config object.
+ * Extracts provider connection fields from a parsed ~/.fuseraft/settings.json object.
  * Supports both the current sectioned shape (`{ provider: { modelId, endpoint, type,
  * apiKeyEnvVar } }`) and the pre-sectioning flat shape (`{ modelId, endpoint, provider,
  * apiKeyEnvVar }` at the root) that fuseraft-cli migrates to the sectioned shape the
@@ -215,11 +232,11 @@ export function parseProviderSection(cfg: unknown): ProviderFields {
 }
 
 /**
- * Read provider connection fields from ~/.fuseraft/config.
+ * Read provider connection fields from ~/.fuseraft/settings.json.
  * Returns null when the file is absent, unreadable, or lacks an endpoint.
  */
 export function readProviderConfig(): ProviderConfig | null {
-    const configPath = path.join(getFuseraftHome(), 'config');
+    const configPath = getGlobalConfigPath();
     try {
         if (!fs.existsSync(configPath)) { return null; }
         const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -799,7 +816,7 @@ export function runInTerminal(command: string, name = 'fuseraft', reuse = false)
         // Inject FUSERAFT_API_KEY from the saved config only when the variable
         // is not already present — an explicitly set env var always takes
         // priority.  On Windows the CLI subprocess may not resolve
-        // ~/.fuseraft/config through the same home-directory path that the
+        // ~/.fuseraft/settings.json through the same home-directory path that the
         // extension used when writing it, so the env var is the reliable
         // channel for the key.
         const apiKey = readApiKeyFromConfig();

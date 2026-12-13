@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import { checkCli, getFuseraftHome, listCliSettings, listCliTools, setCliSetting } from './fuseraftUtils';
+import { checkCli, getFuseraftHome, getGlobalConfigPath, GLOBAL_CONFIG_GLOB, listCliSettings, listCliTools, setCliSetting } from './fuseraftUtils';
 import { fuseraftMarkSvg } from './setupWizard';
 
 /** Singleton panel: reuse it if it's already open. */
@@ -22,12 +22,12 @@ export async function openSettingsPanel(extensionUri: vscode.Uri): Promise<void>
     panel.iconPath = vscode.Uri.joinPath(extensionUri, 'media', 'icon.png');
     _panel = panel;
 
-    const configPath = path.join(getFuseraftHome(), 'config');
+    const configPath = getGlobalConfigPath();
     panel.webview.html = getHtml(panel.webview, extensionUri, configPath);
 
     // The terminal REPL, `fuseraft settings set` and fuseraft-web edit the same file.
     const watcher = vscode.workspace.createFileSystemWatcher(
-        new vscode.RelativePattern(vscode.Uri.file(path.dirname(configPath)), 'config'));
+        new vscode.RelativePattern(vscode.Uri.file(getFuseraftHome()), GLOBAL_CONFIG_GLOB));
     const reload = () => void load(panel);
     watcher.onDidChange(reload);
     watcher.onDidCreate(reload);

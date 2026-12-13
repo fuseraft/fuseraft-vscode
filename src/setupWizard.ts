@@ -3,11 +3,11 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as https from 'https';
 import * as path from 'path';
-import { checkCli, invalidateCliCache, runInstaller, runUpdate, removeCliInstallation, pollForInstalledBinary, storeApiKeyToCliKeychain, getApiKeyFromCliKeychain, fetchProviderModels, listProviderModels, describeRequestError, cliHasScopedKeys, getFuseraftHome, parseProviderSection, writeProviderConfigViaCli } from './fuseraftUtils';
+import { checkCli, invalidateCliCache, runInstaller, runUpdate, removeCliInstallation, pollForInstalledBinary, storeApiKeyToCliKeychain, getApiKeyFromCliKeychain, fetchProviderModels, listProviderModels, describeRequestError, cliHasScopedKeys, getFuseraftHome, getGlobalConfigPath, parseProviderSection, writeProviderConfigViaCli } from './fuseraftUtils';
 
 /** Re-resolved on every call (not cached) so it reflects live changes to fuseraft.homeDir. */
 function getConfigDir(): string { return getFuseraftHome(); }
-function getConfigPath(): string { return path.join(getConfigDir(), 'config'); }
+function getConfigPath(): string { return getGlobalConfigPath(); }
 
 interface ProviderDef {
     label: string;
