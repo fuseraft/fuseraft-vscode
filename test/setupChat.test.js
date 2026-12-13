@@ -71,6 +71,7 @@ const utils = {
   readReplSessions: () => [{ sessionId: 'old-session', modelId: 'old-model' }],
   fetchModelsViaCli: async () => null,
   getFuseraftHome: () => path.join(os.tmpdir(), 'fuseraft-nonexistent-setup-test'),
+  getGlobalConfigPath: () => path.join(os.tmpdir(), 'fuseraft-nonexistent-setup-test', 'settings.json'),
   checkCli: async () => ({ found: false, version: '' }),
   writeProviderConfigViaCli: async () => { if (saveGate) { await saveGate; } return saveSucceeds; },
   storeApiKeyToCliKeychain: async () => true,
