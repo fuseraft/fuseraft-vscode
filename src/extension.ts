@@ -6,7 +6,6 @@ import { ReplSessionTreeProvider, ReplSessionItem, sessionTitle } from './replSe
 import { MemoryTreeProvider, MemoryItemNode, readMemoryEntries } from './memoryTreeProvider';
 import { SkillsTreeProvider, SkillItemNode, readSkills, getSkillsDir } from './skillsTreeProvider';
 import { McpTreeProvider, McpServerNode } from './mcpTreeProvider';
-import { registerBots } from './botsTreeProvider';
 import { openSettingsPanel } from './settingsPanel';
 import { ReplPanelProvider } from './replPanelProvider';
 import { registerDiffContentProvider } from './diffContentProvider';
@@ -55,7 +54,6 @@ export function activate(context: vscode.ExtensionContext): void {
         treeDataProvider: skillsProvider,
         showCollapseAll: false,
     });
-    registerBots(context, workspaceRoot);
     vscode.window.createTreeView('fuseraft.mcp', {
         treeDataProvider: mcpProvider,
         showCollapseAll: false,

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+- The **Bots** view and its commands (**New Bot**, **Chat with Bot**, **Wake Bot…**, **Run Bot Triggers** and the rest). Manage bots in [fuseraft web](https://fuseraft.ai/fuseraft-web/guides/bots/), which also runs their triggers, or with `fuseraft bot` in a terminal. A bot chat tab left open from an earlier version is closed when the window reloads.
+
 ## 0.20.0 — 2026-12-07
 
 ### Bots

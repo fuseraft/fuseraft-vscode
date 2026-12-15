@@ -56,7 +56,7 @@ export class ReplSessionTreeProvider implements vscode.TreeDataProvider<ReplSess
         // The CLI snapshots a chat even if it was closed before anything was sent; those aren't worth listing.
         // An empty list lets the viewsWelcome content show instead.
         return filterReplSessionsToWorkspace(readReplSessions())
-            // A bot's conversation lives in the Bots view; resumed from here it would run without the bot.
+            // A bot's conversation belongs to the bot (fuseraft web, or `fuseraft repl --bot`); resumed here it would run without it.
             .filter(s => !s.bot && (s.turnIndex > 0 || s.firstUserMessage))
             .map(s => new ReplSessionItem(withLiveTitle(s)));
     }
