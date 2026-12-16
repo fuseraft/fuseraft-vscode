@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as https from 'https';
 import * as path from 'path';
-import { checkCli, invalidateCliCache, runInstaller, runUpdate, removeCliInstallation, pollForInstalledBinary, storeApiKeyToCliKeychain, getApiKeyFromCliKeychain, fetchProviderModels, listProviderModels, describeRequestError, cliHasScopedKeys, getFuseraftHome, getGlobalConfigPath, parseProviderSection, writeProviderConfigViaCli } from './fuseraftUtils';
+import { checkCli, invalidateCliCache, runInstaller, runUpdate, removeCliInstallation, cliCanSelfUpdate, acceptsSelfUpdatingCli, pollForInstalledBinary, storeApiKeyToCliKeychain, getApiKeyFromCliKeychain, fetchProviderModels, listProviderModels, describeRequestError, cliHasScopedKeys, getFuseraftHome, getGlobalConfigPath, parseProviderSection, writeProviderConfigViaCli } from './fuseraftUtils';
 
 /** Re-resolved on every call (not cached) so it reflects live changes to fuseraft.homeDir. */
 function getConfigDir(): string { return getFuseraftHome(); }
@@ -169,6 +169,20 @@ async function readSavedConfig(): Promise<{ modelId: string; endpoint: string; p
 
 /** Singleton panel — reuse if already open. */
 let _setupPanel: vscode.WebviewPanel | undefined;
+/** The wizard still being built: its CLI and keychain checks take seconds, and a second open in that time joins it. */
+let _setupOpening: Promise<void> | undefined;
+/** Redraws the open wizard when the provider was saved some other way since it was drawn. */
+let _refreshSetup: (() => Promise<void>) | undefined;
+
+/** The saved provider, model and endpoint, read without the CLI, to tell whether an open wizard is out of date. */
+function savedProviderStamp(): string {
+    try {
+        const { provider, endpoint, modelId } = parseProviderSection(JSON.parse(fs.readFileSync(getConfigPath(), 'utf8')));
+        return JSON.stringify([provider, endpoint, modelId]);
+    } catch {
+        return '';
+    }
+}
 
 export async function runSetupWizard(
     extensionUri: vscode.Uri, onSaved?: (modelId: string) => boolean, onCancelled?: () => void
@@ -176,8 +190,28 @@ export async function runSetupWizard(
     // If the panel is already open, just bring it to the front.
     if (_setupPanel) {
         _setupPanel.reveal();
+        await _refreshSetup?.();
         return;
     }
+    // Two wizards opened together (activation finding no provider, and New Chat) left one behind, still offering
+    // the default provider after the other saved.
+    if (_setupOpening) {
+        await _setupOpening;
+        // Closed while it opened, there is nothing to reveal.
+        (_setupPanel as vscode.WebviewPanel | undefined)?.reveal();
+        return;
+    }
+    _setupOpening = openSetupWizard(extensionUri, onSaved, onCancelled);
+    try {
+        await _setupOpening;
+    } finally {
+        _setupOpening = undefined;
+    }
+}
+
+async function openSetupWizard(
+    extensionUri: vscode.Uri, onSaved?: (modelId: string) => boolean, onCancelled?: () => void
+): Promise<void> {
 
     // Run the CLI check and config read in parallel before building the UI.
     const [cli, saved] = await Promise.all([checkCli(), readSavedConfig()]);
@@ -213,13 +247,15 @@ export async function runSetupWizard(
     let disposed = false;
     panel.onDidDispose(() => {
         disposed = true;
-        _setupPanel = undefined;
+        if (_setupPanel === panel) { _setupPanel = undefined; _refreshSetup = undefined; }
         cancelPoll?.();
         cancelPoll = undefined;
         if (!savedSuccessfully && !saving) { onCancelled?.(); }
     });
 
+    let renderedStamp = '';
     const render = (c: { found: boolean; version: string }, sv: typeof saved) => {
+        renderedStamp = savedProviderStamp();
         panel.webview.html = getSetupWebviewHtml(
             panel.webview, extensionUri, c.found, c.version,
             sv.hasPlaintextKey, sv.hasKeychainKey,
@@ -234,6 +270,7 @@ export async function runSetupWizard(
         render(c, sv);
     };
     render(cli, saved);
+    _refreshSetup = async () => { if (savedProviderStamp() !== renderedStamp) { await rerender(); } };
 
     panel.webview.onDidReceiveMessage(async (msg) => {
         if (msg.action === 'checkKey') {
@@ -281,7 +318,9 @@ export async function runSetupWizard(
             return;
         }
 
-        if (msg.action === 'runInstaller') {
+        // A CLI too old to update itself is replaced by the installer, as a missing one is installed.
+        const tooOld = msg.action === 'runUpdate' && await checkCli().then(c => c.found && !cliCanSelfUpdate(c.version));
+        if (msg.action === 'runInstaller' || tooOld) {
             cancelPoll?.();  // cancel any previous poll
             runInstaller();
             // Tell the webview the installer is running so it can update its UI
@@ -303,7 +342,7 @@ export async function runSetupWizard(
 
                 invalidateCliCache();
                 await rerender();
-            });
+            }, undefined, undefined, tooOld ? acceptsSelfUpdatingCli : undefined);
             return;
         }
 

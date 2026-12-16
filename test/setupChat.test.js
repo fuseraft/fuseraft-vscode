@@ -44,6 +44,10 @@ const notices = [];
 let configured = true;
 let saveSucceeds = true;
 let saveGate = null;
+let cli = { found: false, version: '' };
+let cliGate = null;
+const launched = [];
+const polls = [];
 const errors = [];
 const vscode = {
   Disposable, EventEmitter: VsEventEmitter,
@@ -72,7 +76,16 @@ const utils = {
   fetchModelsViaCli: async () => null,
   getFuseraftHome: () => path.join(os.tmpdir(), 'fuseraft-nonexistent-setup-test'),
   getGlobalConfigPath: () => path.join(os.tmpdir(), 'fuseraft-nonexistent-setup-test', 'settings.json'),
-  checkCli: async () => ({ found: false, version: '' }),
+  checkCli: async () => { if (cliGate) { await cliGate; } return cli; },
+  parseProviderSection: () => ({ modelId: '', endpoint: '', provider: '', apiKeyEnvVar: '' }),
+  getApiKeyFromCliKeychain: async () => '',
+  cliHasScopedKeys: async () => false,
+  invalidateCliCache: () => {},
+  runInstaller: () => { launched.push('installer'); },
+  runUpdate: () => { launched.push('update'); },
+  pollForInstalledBinary: (_onFound, _interval, _timeout, accept) => { polls.push(accept); return () => {}; },
+  cliCanSelfUpdate: version => !version.includes('1.3.18'),
+  acceptsSelfUpdatingCli: () => true,
   writeProviderConfigViaCli: async () => { if (saveGate) { await saveGate; } return saveSucceeds; },
   storeApiKeyToCliKeychain: async () => true,
 };
@@ -113,6 +126,10 @@ function reset() {
   notices.length = 0;
   errors.length = 0;
   saveGate = null;
+  cli = { found: false, version: '' };
+  cliGate = null;
+  launched.length = 0;
+  polls.length = 0;
   vscode.window.tabGroups.all = [];
   configured = true;
   saveSucceeds = true;
@@ -260,5 +277,33 @@ test('closing setup while it saves cancels the chat, and says so, when the save 
   assert.equal(cancelled, 1);
   assert.equal(wizard.messages.some(m => m.type === 'saveError'), false);
   assert.equal(errors.length, 1);
+  reset();
+});
+
+test('setup opened again while it is still opening joins the first wizard instead of opening a second', async () => {
+  reset();
+  let release;
+  cliGate = new Promise(r => { release = r; });
+  const first = runSetupWizard('extension', () => true, () => {});
+  const second = runSetupWizard('extension', () => true, () => {});
+  release();
+  await Promise.all([first, second]);
+  assert.equal(panels.length, 1);
+  reset();
+});
+
+test('updating a CLI too old to update itself runs the installer and waits for a newer CLI', async () => {
+  reset();
+  cli = { found: true, version: 'fuseraft 1.3.18-alpha.0.5+2e4a30f' };
+  await runSetupWizard('extension', () => true, () => {});
+  await panels[0].receive({ action: 'runUpdate' });
+  assert.deepEqual(launched, ['installer']);
+  assert.equal(typeof polls[0], 'function');
+  assert.equal(panels[0].messages[0].type, 'installerLaunched');
+  reset();
+  cli = { found: true, version: 'fuseraft 1.47.0' };
+  await runSetupWizard('extension', () => true, () => {});
+  await panels[0].receive({ action: 'runUpdate' });
+  assert.deepEqual(launched, ['update']);
   reset();
 });
