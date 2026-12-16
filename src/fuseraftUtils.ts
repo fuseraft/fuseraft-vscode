@@ -657,7 +657,8 @@ function getKnownInstallPaths(): string[] {
 export function pollForInstalledBinary(
     onFound: (resolvedPath: string, wasOnPath: boolean) => void,
     intervalMs = 2000,
-    timeoutMs  = 600_000  // the release archives are 50-90 MB, so allow for a slow download
+    timeoutMs  = 600_000,  // the release archives are 50-90 MB, so allow for a slow download
+    accept: (version: string) => boolean = () => true  // when replacing a CLI, wait for one newer than it
 ): () => void {
     const knownPaths = getKnownInstallPaths();
     const start = Date.now();
@@ -677,13 +678,15 @@ export function pollForInstalledBinary(
             // 1. Known install locations catch the off-PATH case. The file existing isn't enough: its first
             //    launch can be held up by a scan, and reporting it then left the CLI marked missing.
             const installed = knownPaths.find(p => fs.existsSync(p));
-            if (installed && (await probeCliVersion(installed)).found) {
+            const probed = installed ? await probeCliVersion(installed) : undefined;
+            if (installed && probed?.found && accept(probed.version)) {
                 if (!done) { stop(); onFound(installed, false); }
                 return;
             }
 
             // 2. The configured binary catches the on-PATH case.
-            if ((await checkCli()).found && !done) { stop(); onFound(getBinary(), true); }
+            const configured = await checkCli();
+            if (configured.found && accept(configured.version) && !done) { stop(); onFound(getBinary(), true); }
         } finally {
             busy = false;
         }
@@ -761,6 +764,34 @@ export async function removeCliInstallation(): Promise<boolean> {
     invalidateCliCache();
     return true;
 }
+
+/** The first release whose `fuseraft update` works on Windows: before it, update asked for a .tar.gz the
+ *  Windows releases don't have (before 1.5.0) or stopped when fuseraft-update.exe was missing (before 1.9.0). */
+const FIRST_WINDOWS_SELF_UPDATE: [number, number, number] = [1, 9, 0];
+
+/** Major, minor and patch of a `fuseraft --version` answer, or undefined when it names none. */
+export function parseCliVersion(version: string): [number, number, number] | undefined {
+    const m = /(\d+)\.(\d+)\.(\d+)/.exec(version);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined;
+}
+
+/** Whether `version` is older than `min`. A version that can't be read isn't. */
+export function isCliOlderThan(version: string, min: [number, number, number]): boolean {
+    const v = parseCliVersion(version);
+    if (!v) { return false; }
+    for (let i = 0; i < 3; i++) {
+        if (v[i] !== min[i]) { return v[i] < min[i]; }
+    }
+    return false;
+}
+
+/** Whether `<binary> update` can replace this CLI; when it can't, the installer has to. */
+export function cliCanSelfUpdate(version: string, platform: string = process.platform): boolean {
+    return platform !== 'win32' || !isCliOlderThan(version, FIRST_WINDOWS_SELF_UPDATE);
+}
+
+/** Accepts a CLI new enough to update itself from then on, for {@link pollForInstalledBinary}. */
+export const acceptsSelfUpdatingCli = (version: string) => cliCanSelfUpdate(version);
 
 /**
  * Run `fuseraft update` in a dedicated terminal to fetch and replace the

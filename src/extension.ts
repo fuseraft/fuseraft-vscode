@@ -12,7 +12,7 @@ import { registerDiffContentProvider } from './diffContentProvider';
 import { EditorTracker, selectionAttachment, isDraft } from './editorContext';
 import {
     getBinary, runInTerminal, shellQuote,
-    runInstaller, runUpdate, removeCliInstallation, checkCli, invalidateCliCache, disposeOutputChannel, pollForInstalledBinary,
+    runInstaller, runUpdate, removeCliInstallation, cliCanSelfUpdate, acceptsSelfUpdatingCli, checkCli, invalidateCliCache, disposeOutputChannel, pollForInstalledBinary,
     readReplSessions, formatRelativeTime, ReplSessionInfo,
     getMemoryReplDir, getFuseraftHome, getReplSessionsDir, writeReplSessionTitle, exportChatFromCli,
 } from './fuseraftUtils';
@@ -543,7 +543,12 @@ export function activate(context: vscode.ExtensionContext): void {
 
     // fuseraft.update — update the CLI to the latest release via `fuseraft update`
     context.subscriptions.push(
-        vscode.commands.registerCommand('fuseraft.update', () => {
+        vscode.commands.registerCommand('fuseraft.update', async () => {
+            const cli = await checkCli();
+            if (cli.found && !cliCanSelfUpdate(cli.version)) {
+                runInstallerOverOldCli(cli.version);
+                return;
+            }
             runUpdate();
             vscode.window.showInformationMessage(
                 'fuseraft update running in terminal. When it finishes, open the setup wizard to verify the new version.',
@@ -660,6 +665,22 @@ export function activate(context: vscode.ExtensionContext): void {
     );
 
     context.subscriptions.push(chatProvider, memoryProvider, skillsProvider, mcpProvider);
+}
+
+/** Installs the latest CLI in place of one too old to update itself, and points binaryPath at it once it's there. */
+function runInstallerOverOldCli(version: string): void {
+    runInstaller();
+    void vscode.window.showInformationMessage(
+        `fuseraft ${version.replace(/^fuseraft\s+/i, '')} is too old to update itself, so the latest CLI is being installed in the terminal. fuseraft switches to it as soon as it finishes.`
+    );
+    pollForInstalledBinary(async (resolvedPath, wasOnPath) => {
+        if (!wasOnPath) {
+            await vscode.workspace.getConfiguration('fuseraft').update('binaryPath', resolvedPath, vscode.ConfigurationTarget.Global);
+        }
+        invalidateCliCache();
+        void checkCli();
+        void vscode.window.showInformationMessage(`fuseraft now runs the CLI at ${resolvedPath}.`);
+    }, undefined, undefined, acceptsSelfUpdatingCli);
 }
 
 function workspaceRoot(): string | undefined {

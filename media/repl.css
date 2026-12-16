@@ -399,7 +399,9 @@ body.dropping #footer{
 #input::placeholder{color:var(--vscode-input-placeholderForeground,var(--vscode-descriptionForeground))}
 #input-wrap:focus-within #input-highlight{border-color:var(--vscode-focusBorder)}
 #input-wrap.disabled #input{cursor:not-allowed}
-.cmd-token{font-weight:700;color:var(--vscode-textLink-foreground)}
+/* The mirror's glyphs must stay as wide as the transparent textarea's, or the caret drifts from the text after the
+   token: a stroke thickens it without the wider advances a bold weight has in a proportional font. */
+.cmd-token{color:var(--vscode-textLink-foreground);-webkit-text-stroke:.4px currentColor}
 .ghost-suffix{color:var(--vscode-descriptionForeground);opacity:.65}
 #send{
   height:36px;padding:0 14px;
