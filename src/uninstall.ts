@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as os from 'os';
 import * as path from 'path';
 import { execFile } from 'child_process';
-import { checkCli, getFuseraftHome, getFuseraftHomeEnvOverride, invalidateCliCache, resolveCliPath, shellQuote } from './fuseraftUtils';
+import { checkCli, getFuseraftHome, getFuseraftHomeEnvOverride, invalidateCliCache, resolveCliPath, terminalCommand } from './fuseraftUtils';
 import { ReplPanelProvider } from './replPanelProvider';
 
 const EXTENSION_ID = 'fuseraft.fuseraft';
@@ -76,7 +76,7 @@ export async function uninstallFuseraft(): Promise<void> {
 
     const shell = await shellIntegration(terminal);
     if (!shell) {
-        terminal.sendText([binary, ...args].map(shellQuote).join(' '));
+        terminal.sendText(terminalCommand(binary, args));
         const choice = await vscode.window.showInformationMessage(
             'Confirm in the terminal. Once fuseraft is removed, you can uninstall this extension too.', 'Uninstall Extension'
         );

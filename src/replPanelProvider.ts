@@ -7,12 +7,15 @@ import * as path from 'path';
 import { FileIndex } from './fileSuggestions';
 import {
     getBinary, readApiKeyFromConfig, fetchModelsViaCli, getFuseraftHomeEnvOverride, readReplSessions, getFuseraftHome, getGlobalConfigPath,
-    filterReplSessionsToWorkspace, sessionTitle, formatRelativeTime,
+    filterReplSessionsToWorkspace, sessionTitle, formatRelativeTime, logToChannel,
 } from './fuseraftUtils';
 import { readSkills, getSkillsDir } from './skillsTreeProvider';
 import { showDiffPreview, closeDiffPreview } from './diffContentProvider';
 import { EditorTracker, SelectionAttachment } from './editorContext';
 import { isConfigured } from './setupWizard';
+
+/** How much of what the chat's CLI wrote to stderr is kept, to show when it stops before the chat is ready. */
+const STDERR_TAIL_CHARS = 2000;
 
 const VIEW_TYPE = 'fuseraftRepl';
 
@@ -546,7 +549,19 @@ export class ReplPanelProvider {
             }
         });
 
+        // Read even when nothing is wanted from it: a pipe nobody drains fills up, and the CLI then blocks writing to it.
+        let stderrTail = '';
+        this._proc.stderr?.on('data', (chunk: Buffer) => {
+            const text = chunk.toString();
+            logToChannel(`fuseraft chat stderr: ${text.trimEnd()}`);
+            stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
+        });
+
         this._proc.on('close', () => {
+            // A CLI that dies before it's ready (a crash, say) says why only on stderr.
+            if (!this._alive && !this._sessionEndSent && stderrTail.trim()) {
+                try { this._post({ type: 'error', text: stderrTail.trim() }); } catch { /* panel disposed */ }
+            }
             if (!this._alive) { this._startupFailed = true; }
             this._alive = false;
             this._exited = true;

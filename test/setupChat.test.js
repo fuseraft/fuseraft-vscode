@@ -47,6 +47,7 @@ let saveGate = null;
 let cli = { found: false, version: '' };
 let cliGate = null;
 const launched = [];
+const logged = [];
 const polls = [];
 const errors = [];
 const vscode = {
@@ -88,11 +89,17 @@ const utils = {
   acceptsSelfUpdatingCli: () => true,
   writeProviderConfigViaCli: async () => { if (saveGate) { await saveGate; } return saveSucceeds; },
   storeApiKeyToCliKeychain: async () => true,
+  logToChannel: line => { logged.push(line); },
+  filterReplSessionsToWorkspace: sessions => sessions,
+  sessionTitle: s => s.sessionId,
+  formatRelativeTime: () => '',
 };
 const childProcess = {
+  execFile: (...args) => { const cb = args[args.length - 1]; if (typeof cb === 'function') { cb(new Error('not in a git repo'), '', ''); } },
   spawn: (_binary, args, options) => {
     const proc = new EventEmitter();
     proc.stdout = new EventEmitter();
+    proc.stderr = new EventEmitter();
     proc.stdin = { write: () => {} };
     proc.kill = () => { proc.killed = true; };
     proc.args = args;
@@ -305,5 +312,36 @@ test('updating a CLI too old to update itself runs the installer and waits for a
   await runSetupWizard('extension', () => true, () => {});
   await panels[0].receive({ action: 'runUpdate' });
   assert.deepEqual(launched, ['update']);
+  reset();
+});
+
+test('the chat reads its stderr, and a CLI that dies before it is ready shows what it said', () => {
+  reset();
+  logged.length = 0;
+  ReplPanelProvider.show('model', undefined, 'workspace', true);
+  panels[panels.length - 1].receive({ type: 'webview_ready' });
+  const proc = processes[0];
+  assert.ok(proc.stderr.listenerCount('data') > 0);
+  proc.stderr.emit('data', Buffer.from('Unhandled exception. System.DllNotFoundException: libSkiaSharp\n'));
+  proc.emit('close');
+  const p = panels[panels.length - 1];
+  const sent = [...p.messages];
+  assert.ok(logged.some(l => l.includes('DllNotFoundException')));
+  const error = sent.find(m => m.type === 'error');
+  assert.ok(error && error.text.includes('DllNotFoundException'));
+  assert.ok(sent.indexOf(error) < sent.findIndex(m => m.type === 'session_end'));
+  reset();
+});
+
+test('stderr from a chat that started is logged, not shown as an error when it ends', () => {
+  reset();
+  ReplPanelProvider.show('model', undefined, 'workspace', true);
+  panels[panels.length - 1].receive({ type: 'webview_ready' });
+  const proc = processes[0];
+  proc.stdout.emit('data', Buffer.from('{"type":"ready","sessionId":"s1"}\n'));
+  proc.stderr.emit('data', Buffer.from('[key-pool] Slot 1/2 rate-limited (429).\n'));
+  proc.emit('close');
+  const p = panels[panels.length - 1];
+  assert.equal(p.messages.filter(m => m.type === 'error').length, 0);
   reset();
 });
