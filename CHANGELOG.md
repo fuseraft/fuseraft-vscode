@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.22.0 — 2026-12-16
+
+### Fixed
+- **New Chat** could open a second setup page, still showing Anthropic, after you'd saved your provider in the first. Setup opens once, and an open setup page shows the provider you saved elsewhere.
+- **Update CLI** on Windows failed with a CLI older than 1.9.0 (*Release asset '…win-x64.tar.gz' not found*): those can't update themselves. It runs the installer for them instead, then uses the new CLI.
+- After picking a `$skill` or `/command` in the prompt, what you typed landed beside the caret instead of at it. The highlighted name was drawn wider than the text under it.
+- A chat could stop responding if the CLI wrote enough to its error output. That output is now in the **fuseraft** output channel, and a chat whose CLI stops before it starts shows why.
+- **Update CLI**, **Delete Memory**, **Add Skill** and **Remove Skill** failed when the CLI's path had a space in it, and **Uninstall** could fail in PowerShell. Commands are written for the terminal's shell.
+- A CLI that was slow to answer was taken for one too old to change settings here.
+
+### Recommended CLI
+- fuseraft CLI 1.48.0. Its `fuseraft update` no longer gives up on a slow download after 100 seconds, and a chat that can't resume its session says so in the panel.
 
 ### Removed
 - The **Bots** view and its commands (**New Bot**, **Chat with Bot**, **Wake Bot…**, **Run Bot Triggers** and the rest). Manage bots in [fuseraft web](https://fuseraft.ai/fuseraft-web/guides/bots/), which also runs their triggers, or with `fuseraft bot` in a terminal. A bot chat tab left open from an earlier version is closed when the window reloads.
