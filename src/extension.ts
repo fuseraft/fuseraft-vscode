@@ -11,7 +11,7 @@ import { ReplPanelProvider } from './replPanelProvider';
 import { registerDiffContentProvider } from './diffContentProvider';
 import { EditorTracker, selectionAttachment, isDraft } from './editorContext';
 import {
-    getBinary, runInTerminal, shellQuote,
+    getBinary, runInTerminal, terminalCommand,
     runInstaller, runUpdate, removeCliInstallation, cliCanSelfUpdate, acceptsSelfUpdatingCli, checkCli, invalidateCliCache, disposeOutputChannel, pollForInstalledBinary,
     readReplSessions, formatRelativeTime, ReplSessionInfo,
     getMemoryReplDir, getFuseraftHome, getReplSessionsDir, writeReplSessionTitle, exportChatFromCli,
@@ -370,7 +370,7 @@ export function activate(context: vscode.ExtensionContext): void {
                 name = picked.label;
             }
 
-            runInTerminal(`${getBinary()} memory delete ${shellQuote(name)}`, 'fuseraft memory', true);
+            runInTerminal(terminalCommand(getBinary(), ['memory', 'delete', name]), 'fuseraft memory', true);
             setTimeout(() => memoryProvider.refresh(), 1500);
         })
     );
@@ -391,7 +391,7 @@ export function activate(context: vscode.ExtensionContext): void {
             );
             if (confirm !== 'Delete All') { return; }
 
-            runInTerminal(`${getBinary()} memory delete --all --yes`, 'fuseraft memory', true);
+            runInTerminal(terminalCommand(getBinary(), ['memory', 'delete', '--all', '--yes']), 'fuseraft memory', true);
             setTimeout(() => memoryProvider.refresh(), 1500);
         })
     );
@@ -415,7 +415,7 @@ export function activate(context: vscode.ExtensionContext): void {
             });
             if (!uris?.[0]) { return; }
 
-            runInTerminal(`${getBinary()} skills add ${shellQuote(uris[0].fsPath)}`, 'fuseraft skills', true);
+            runInTerminal(terminalCommand(getBinary(), ['skills', 'add', uris[0].fsPath]), 'fuseraft skills', true);
             setTimeout(() => skillsProvider.refresh(), 1500);
         })
     );
@@ -440,7 +440,7 @@ export function activate(context: vscode.ExtensionContext): void {
                 slug = picked.label;
             }
 
-            runInTerminal(`${getBinary()} skills remove ${shellQuote(slug)}`, 'fuseraft skills', true);
+            runInTerminal(terminalCommand(getBinary(), ['skills', 'remove', slug]), 'fuseraft skills', true);
             setTimeout(() => skillsProvider.refresh(), 1500);
         })
     );

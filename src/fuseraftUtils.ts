@@ -29,6 +29,8 @@ let _cliProbe: { binary: string; promise: Promise<CliCheckResult> } | undefined;
 
 // A just-installed binary's first launch can sit behind an antivirus or Gatekeeper scan for several seconds.
 const CLI_PROBE_TIMEOUT_MS = 15_000;
+/** The same scan can hold up any one-off CLI call, not only the version probe. */
+const CLI_CALL_TIMEOUT_MS = 15_000;
 
 export function invalidateCliCache(): void {
     _cliCheckCache = undefined;
@@ -78,7 +80,7 @@ export async function getApiKeyFromCliKeychain(endpoint?: string): Promise<strin
         const binary = getBinary();
         const env: NodeJS.ProcessEnv = { ...process.env, ...getFuseraftHomeEnvOverride() };
         const args = endpoint ? ['keychain', '--get', '--endpoint', endpoint] : ['keychain', '--get'];
-        execFile(binary, args, { env, timeout: 5000 }, (err, stdout) => {
+        execFile(binary, args, { env, timeout: CLI_CALL_TIMEOUT_MS }, (err, stdout) => {
             if (err || !stdout) { resolve(''); return; }
             resolve(stdout.trim());
         });
@@ -94,9 +96,11 @@ let _scopedKeysCache: boolean | undefined;
 export async function cliHasScopedKeys(): Promise<boolean> {
     if (_scopedKeysCache !== undefined) { return _scopedKeysCache; }
     return new Promise(resolve => {
-        execFile(getBinary(), ['keychain', '--help'], { timeout: 5000 }, (err, stdout) => {
-            _scopedKeysCache = !err && /--endpoint/.test(stdout ?? '');
-            resolve(_scopedKeysCache);
+        execFile(getBinary(), ['keychain', '--help'], { timeout: CLI_CALL_TIMEOUT_MS }, (err, stdout) => {
+            const scoped = !err && /--endpoint/.test(stdout ?? '');
+            // A CLI too slow to answer this time isn't one without scoped keys: ask it again next time.
+            if (!err?.killed) { _scopedKeysCache = scoped; }
+            resolve(scoped);
         });
     });
 }
@@ -283,7 +287,7 @@ function runSettingsSet(key: string, value: string): Promise<boolean> {
     return new Promise(resolve => {
         const binary = getBinary();
         const env: NodeJS.ProcessEnv = { ...process.env, ...getFuseraftHomeEnvOverride() };
-        execFile(binary, ['settings', 'set', key, value], { env, timeout: 5000 }, (err) => {
+        execFile(binary, ['settings', 'set', key, value], { env, timeout: CLI_CALL_TIMEOUT_MS }, (err) => {
             resolve(!err);
         });
     });
@@ -310,8 +314,13 @@ export function runCliJson<T>(args: string[], options: { cwd?: string; timeout?:
     return new Promise(resolve => {
         const env: NodeJS.ProcessEnv = { ...process.env, ...getFuseraftHomeEnvOverride() };
         execFile(getBinary(), [...args, '--json'], {
-            env, timeout: options.timeout ?? 10000, maxBuffer: 16 * 1024 * 1024, ...(options.cwd ? { cwd: options.cwd } : {}),
-        }, (_err, stdout) => {
+            env, timeout: options.timeout ?? CLI_CALL_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, ...(options.cwd ? { cwd: options.cwd } : {}),
+        }, (err, stdout) => {
+            // A CLI that ran out of time isn't one too old for the command.
+            if (err?.killed) {
+                resolve({ error: `The fuseraft CLI didn't answer within ${Math.round((options.timeout ?? CLI_CALL_TIMEOUT_MS) / 1000)} seconds. Try again.` });
+                return;
+            }
             const line = stdout.trim().split(/\r?\n/).pop() ?? '';
             try {
                 const doc = JSON.parse(line);
@@ -804,7 +813,7 @@ export function runUpdate(): void {
     const binary = getBinary();
     const terminal = vscode.window.createTerminal({ name: 'fuseraft update' });
     terminal.show(false);
-    terminal.sendText(`${binary} update`);
+    terminal.sendText(terminalCommand(binary, ['update']));
 }
 
 /**
@@ -864,6 +873,34 @@ export function runInTerminal(command: string, name = 'fuseraft', reuse = false)
 
     terminal.show(false);
     terminal.sendText(command);
+}
+
+/** The kind of shell a terminal runs, from its path: each quotes, and starts a quoted program, differently. */
+export function shellKind(shell: string, platform: string = process.platform): 'powershell' | 'cmd' | 'posix' {
+    const name = shell.split(/[\\/]/).pop()?.toLowerCase().replace(/\.exe$/, '') ?? '';
+    if (name === 'pwsh' || name === 'powershell') { return 'powershell'; }
+    if (name === 'cmd') { return 'cmd'; }
+    // Without a known shell, Windows terminals open PowerShell.
+    return name || platform !== 'win32' ? 'posix' : 'powershell';
+}
+
+/**
+ * The line to type into a terminal running `shell` to run `binary` with `args`. A word that needs it is quoted for that
+ * shell, and in PowerShell a quoted program needs `&`, or the words after it are a parse error.
+ */
+export function terminalCommand(
+    binary: string, args: string[], shell: string = vscode.env.shell, platform: string = process.platform
+): string {
+    const kind = shellKind(shell, platform);
+    // A backslash is an escape in a POSIX shell (Git Bash on Windows, say), so a Windows path is quoted there.
+    const plain = (w: string) => (kind === 'posix' ? /^[A-Za-z0-9_\-.:\/]+$/ : /^[A-Za-z0-9_\-.:\/\\]+$/).test(w);
+    const quote = (w: string) => plain(w) ? w
+        : kind === 'powershell' ? `'${w.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')}'`
+        : kind === 'cmd' ? `"${w.replace(/"/g, '""')}"`
+        : `'${w.replace(/'/g, `'\\''`)}'`;
+    const program = quote(binary);
+    const line = [program, ...args.map(quote)].join(' ');
+    return kind === 'powershell' && program !== binary ? `& ${line}` : line;
 }
 
 /**
