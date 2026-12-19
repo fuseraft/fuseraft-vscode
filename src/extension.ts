@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { ReplSessionTreeProvider, ReplSessionItem, sessionTitle } from './replSessionTreeProvider';
 import { MemoryTreeProvider, MemoryItemNode, readMemoryEntries } from './memoryTreeProvider';
-import { SkillsTreeProvider, SkillItemNode, readSkills, getSkillsDir } from './skillsTreeProvider';
+import { SkillsTreeProvider, SkillItemNode, readSkills, getSkillsDir, isGitSkillUrl, gitSkillArgs } from './skillsTreeProvider';
 import { McpTreeProvider, McpServerNode } from './mcpTreeProvider';
 import { openSettingsPanel } from './settingsPanel';
 import { ReplPanelProvider } from './replPanelProvider';
@@ -403,9 +403,21 @@ export function activate(context: vscode.ExtensionContext): void {
         })
     );
 
-    // fuseraft.skillsAdd — pick a skill directory or SKILL.md file, run skills add
+    // fuseraft.skillsAdd — from a skill folder or SKILL.md file, or from a git repository (CLI 1.50.0+), run skills add
     context.subscriptions.push(
         vscode.commands.registerCommand('fuseraft.skillsAdd', async () => {
+            const from = await vscode.window.showQuickPick([
+                { label: '$(folder) From a folder…', description: 'a folder with a SKILL.md, or the file itself', value: 'folder' },
+                { label: '$(repo) From a git repository…', description: 'https, ssh or git@ URL, on any host (CLI 1.50.0+)', value: 'git' },
+            ], { title: 'Add Skill', placeHolder: 'Where is the skill?' });
+            if (!from) { return; }
+            if (from.value === 'git') {
+                const args = await askGitSkill();
+                if (!args) { return; }
+                runInTerminal(terminalCommand(getBinary(), ['skills', 'add', ...args]), 'fuseraft skills', true);
+                setTimeout(() => skillsProvider.refresh(), 5000);
+                return;
+            }
             const uris = await vscode.window.showOpenDialog({
                 canSelectMany: false,
                 canSelectFiles: true,
@@ -681,6 +693,33 @@ function runInstallerOverOldCli(version: string): void {
         void checkCli();
         void vscode.window.showInformationMessage(`fuseraft now runs the CLI at ${resolvedPath}.`);
     }, undefined, undefined, acceptsSelfUpdatingCli);
+}
+
+/** Asks for a skill's git repository, and its folder and branch or tag, as `fuseraft skills add` arguments. */
+async function askGitSkill(): Promise<string[] | undefined> {
+    const url = await vscode.window.showInputBox({
+        title: 'Add Skill from Git (1/3)',
+        prompt: 'The repository URL. Git uses the credentials it already has; it never asks for a password here.',
+        placeHolder: 'https://github.com/fuseraft/skills.git',
+        ignoreFocusOut: true,
+        validateInput: v => !v.trim() || isGitSkillUrl(v) ? undefined
+            : 'Use an https://, ssh:// or git@host:path URL. Plain http:// and git:// aren\'t supported.',
+    });
+    if (!url?.trim()) { return undefined; }
+    const subPath = await vscode.window.showInputBox({
+        title: 'Add Skill from Git (2/3)',
+        prompt: 'The skill\'s folder in the repository. Leave empty when the repository holds one skill; with several, the terminal lists them.',
+        placeHolder: 'commit',
+        ignoreFocusOut: true,
+    });
+    if (subPath === undefined) { return undefined; }
+    const ref = await vscode.window.showInputBox({
+        title: 'Add Skill from Git (3/3)',
+        prompt: 'A branch or tag. Leave empty for the repository\'s default branch.',
+        ignoreFocusOut: true,
+    });
+    if (ref === undefined) { return undefined; }
+    return gitSkillArgs(url, subPath, ref);
 }
 
 function workspaceRoot(): string | undefined {

@@ -10,6 +10,9 @@ const $inputWrap    = document.getElementById('input-wrap');
 const $inputHighlight = document.getElementById('input-highlight');
 const $modelSelect  = document.getElementById('model-select');
 const $thinkingBar   = document.getElementById('thinking-bar');
+const $todoBar       = document.getElementById('todo-bar');
+const $todoHead      = document.getElementById('todo-head');
+const $todoList      = document.getElementById('todo-list');
 const $thinkingLabel = document.getElementById('thinking-label');
 const $footer        = document.getElementById('footer');
 const $attachBtn     = document.getElementById('attach-btn');
@@ -1229,8 +1232,36 @@ function hideEmpty(){ $empty.style.display='none'; }
 
 // /clear started a new chat: the panel looks as it does for New Chat. The old chat stays saved; the extension
 // re-sends the starters, so Continue offers it back.
+/* ── the model's to-do list ──────────────────────────────────────────
+   Each 'todo' event is the whole list (CLI 1.50.0+): it replaces the last, pinned above the composer. Open
+   while work is left; once every item is done it folds to its one-line count, and opens again on a click. */
+let todoOpen = true;
+function renderTodo(items){
+  const list = Array.isArray(items) ? items : [];
+  $todoBar.hidden = list.length === 0;
+  if(!list.length) return;
+  const done = list.filter(i => i.status === 'completed').length;
+  if(done === list.length) todoOpen = false;
+  else if(done === 0) todoOpen = true;
+  $todoHead.textContent = (todoOpen ? '▾ ' : '▸ ') + 'To-do · ' + (done === list.length ? 'all ' + list.length + ' done' : done + ' of ' + list.length + ' done');
+  $todoHead.setAttribute('aria-expanded', String(todoOpen));
+  $todoList.hidden = !todoOpen;
+  $todoList.innerHTML = list.map(i => {
+    const st = i.status === 'completed' ? 'done' : i.status === 'in_progress' ? 'doing' : 'todo';
+    const mark = st === 'done' ? '✓' : st === 'doing' ? '◐' : '○';
+    return '<li class="todo-' + st + '"><span class="todo-mark">' + mark + '</span>' + esc(i.content || '') + '</li>';
+  }).join('');
+}
+$todoHead.addEventListener('click', () => {
+  todoOpen = !todoOpen;
+  $todoList.hidden = !todoOpen;
+  $todoHead.textContent = $todoHead.textContent.replace(/^[▾▸] /, todoOpen ? '▾ ' : '▸ ');
+  $todoHead.setAttribute('aria-expanded', String(todoOpen));
+});
+
 function resetTranscript(){
   splitMark = null;
+  renderTodo([]); todoOpen = true;
   curBubble=null; curTools=null; curText=''; curMsgDiv=null;
   curToolList=[]; curToolState={expanded:false};
   curThinking=null; toolsById.clear(); sawFileChanged=false; curShell=null;
@@ -1749,6 +1780,17 @@ window.addEventListener('message',evt=>{
 
     case 'text':
       addSystemHtml(mdToHtml(msg.text||''));
+      break;
+
+    // A one-line notice from the CLI, such as "Skills: new triage" after a skill is installed mid-chat. One that
+    // comes as a turn starts goes above that turn's reply, which is already on the page.
+    case 'info':
+      addSystem(msg.text||'');
+      if(isStreaming && curMsgDiv && curMsgDiv.parentNode===$msgs) $msgs.insertBefore($msgs.lastElementChild, curMsgDiv);
+      break;
+
+    case 'todo':
+      renderTodo(msg.items);
       break;
 
     case 'replay':
