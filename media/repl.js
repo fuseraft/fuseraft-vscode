@@ -1248,8 +1248,9 @@ function renderTodo(items){
   $todoList.hidden = !todoOpen;
   $todoList.innerHTML = list.map(i => {
     const st = i.status === 'completed' ? 'done' : i.status === 'in_progress' ? 'doing' : 'todo';
-    const mark = st === 'done' ? '✓' : st === 'doing' ? '◐' : '○';
-    return '<li class="todo-' + st + '"><span class="todo-mark">' + mark + '</span>' + esc(i.content || '') + '</li>';
+    // The open and half-filled circles are drawn in CSS: some fonts have no ◐, or a tiny one.
+    const mark = st === 'done' ? '✓' : '';
+    return '<li class="todo-' + st + '"><span class="todo-mark">' + mark + '</span><span class="todo-text">' + esc(i.content || '') + '</span></li>';
   }).join('');
 }
 $todoHead.addEventListener('click', () => {

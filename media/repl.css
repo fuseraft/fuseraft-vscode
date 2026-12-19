@@ -434,9 +434,12 @@ body.dropping #footer{
 }
 #todo-list{list-style:none;margin:2px 0 0;padding:0;max-height:30vh;overflow-y:auto}
 #todo-list[hidden]{display:none}
-#todo-list li{display:flex;gap:6px;padding:1px 0;line-height:1.4}
-.todo-mark{flex-shrink:0;width:1em;text-align:center}
-#todo-list .todo-done{text-decoration:line-through;opacity:.7}
+#todo-list li{display:flex;align-items:baseline;gap:6px;padding:1px 0;line-height:1.4}
+.todo-mark{flex-shrink:0;width:1em;text-align:center;align-self:center;display:flex;justify-content:center}
+.todo-doing .todo-mark::before,.todo-todo .todo-mark::before{content:"";box-sizing:border-box;width:.7em;height:.7em;border:1.5px solid currentColor;border-radius:50%}
+.todo-doing .todo-mark::before{background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
+#todo-list .todo-done{opacity:.7}
+#todo-list .todo-done .todo-text{text-decoration:line-through}
 #todo-list .todo-doing{color:var(--vscode-foreground)}
 
 #thinking-bar{
