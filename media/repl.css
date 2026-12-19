@@ -421,6 +421,24 @@ body.dropping #footer{
 }
 #stop:hover{background:var(--vscode-button-secondaryHoverBackground,rgba(128,128,128,.3))}
 
+/* The model's to-do list, pinned above the composer like #thinking-bar. */
+#todo-bar{
+  flex-shrink:0;padding:4px 12px 6px;
+  border-top:1px solid var(--vscode-panel-border);
+  font-size:11px;color:var(--vscode-descriptionForeground)
+}
+#todo-bar[hidden]{display:none}
+#todo-head{
+  background:none;border:none;padding:2px 0;cursor:pointer;
+  color:var(--vscode-foreground);font-size:11px;font-weight:600
+}
+#todo-list{list-style:none;margin:2px 0 0;padding:0;max-height:30vh;overflow-y:auto}
+#todo-list[hidden]{display:none}
+#todo-list li{display:flex;gap:6px;padding:1px 0;line-height:1.4}
+.todo-mark{flex-shrink:0;width:1em;text-align:center}
+#todo-list .todo-done{text-decoration:line-through;opacity:.7}
+#todo-list .todo-doing{color:var(--vscode-foreground)}
+
 #thinking-bar{
   display:none;flex-shrink:0;
   padding:4px 12px;
@@ -611,6 +629,7 @@ body{--col:960px;--gutter:max(0px,(100% - var(--col)) / 2)}
 #messages{padding-left:max(12px,calc((100% - var(--col)) / 2));padding-right:max(12px,calc((100% - var(--col)) / 2))}
 #attach-row,#queue-row,#input-row{width:100%;max-width:var(--col);margin-left:auto;margin-right:auto;box-sizing:border-box}
 #thinking-bar{padding-left:max(12px,calc((100% - var(--col)) / 2));padding-right:max(12px,calc((100% - var(--col)) / 2))}
+#todo-bar{padding-left:max(12px,calc((100% - var(--col)) / 2));padding-right:max(12px,calc((100% - var(--col)) / 2))}
 #approval-bar,#question-bar{padding-left:max(14px,calc((100% - var(--col)) / 2));padding-right:max(14px,calc((100% - var(--col)) / 2))}
 
 /* tools menu: the status line's tools chip opens it */

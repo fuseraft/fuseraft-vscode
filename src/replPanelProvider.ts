@@ -9,7 +9,7 @@ import {
     getBinary, readApiKeyFromConfig, fetchModelsViaCli, getFuseraftHomeEnvOverride, readReplSessions, getFuseraftHome, getGlobalConfigPath,
     filterReplSessionsToWorkspace, sessionTitle, formatRelativeTime, logToChannel,
 } from './fuseraftUtils';
-import { readSkills, getSkillsDir } from './skillsTreeProvider';
+import { chatSkillNames } from './skillsTreeProvider';
 import { showDiffPreview, closeDiffPreview } from './diffContentProvider';
 import { EditorTracker, SelectionAttachment } from './editorContext';
 import { isConfigured } from './setupWizard';
@@ -309,6 +309,8 @@ export class ReplPanelProvider {
     private _title: string | null | undefined;
     private _autoTitle: string | null = null;
     private readonly _cwd: string | undefined;
+    // The last skill list sent, so a rescan on every status event only posts a change.
+    private _skillsKey: string | undefined;
     private _files: FileIndex | undefined;
     /** When the user last sent something; a reply or question after a while away gets a notification. */
     private _lastInputAt = Date.now();
@@ -527,6 +529,8 @@ export class ReplPanelProvider {
                         if (evt.type === 'copy' && typeof evt.text === 'string') {
                             void vscode.env.clipboard.writeText(evt.text);
                         }
+                        // The CLI picks up a skill installed mid-chat before each message; so does $ completion.
+                        if (evt.type === 'status') { this._fetchSkills(); }
                         this._notifyIfAway(evt);
                         this._trackStatus(evt);
                         // write_file/patch_file approvals carry full before/after file content —
@@ -699,6 +703,7 @@ export class ReplPanelProvider {
         this._panel.webview.html = this._html();
         this._spawn(this._model, this._sessionId, this._cwd);
         this._fetchModels(this._cwd);
+        this._skillsKey = undefined;   // a new page has no skill list yet
         this._fetchSkills();
     }
 
@@ -799,7 +804,10 @@ export class ReplPanelProvider {
      *  `name` (not its directory slug), mirroring how ReplTurn resolves `$<skill-name>` invocations. */
     private _fetchSkills(): void {
         try {
-            const names = readSkills(getSkillsDir()).map(s => s.name);
+            const names = chatSkillNames(this._cwd);
+            const key = names.join('\n');
+            if (key === this._skillsKey) { return; }
+            this._skillsKey = key;
             this._post({ type: 'skills', list: names });
         } catch { /* skills dir missing/unreadable — webview just gets no skill completions */ }
     }
@@ -860,6 +868,10 @@ export class ReplPanelProvider {
     <div id="starters"></div>
     <div id="empty-status"></div>
   </div>
+</div>
+<div id="todo-bar" hidden>
+  <button type="button" id="todo-head" aria-expanded="true"></button>
+  <ul id="todo-list"></ul>
 </div>
 <div id="thinking-bar">
   <span class="dots"><span></span><span></span><span></span></span>

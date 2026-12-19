@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { getFuseraftHome } from './fuseraftUtils';
 
@@ -49,6 +50,43 @@ export function readSkills(dir: string): SkillInfo[] {
         return [];
     }
     return skills.sort((a, b) => a.slug.localeCompare(b.slug));
+}
+
+/**
+ * The folders a chat finds skills in, in the CLI's order (FuseraftSkillsSources.GetDefaultSearchDirs): the
+ * project's own, the project's cross-tool, yours, your cross-tool. Without a project folder, only yours.
+ */
+export function chatSkillDirs(cwd: string | undefined): string[] {
+    const home = os.homedir();
+    const dirs = [
+        ...(cwd ? [path.join(cwd, '.fuseraft', 'skills'), path.join(cwd, '.agents', 'skills')] : []),
+        getSkillsDir(),
+        path.join(home, '.agents', 'skills'),
+    ].map(d => path.resolve(d));
+    return [...new Set(dirs)];
+}
+
+/** Every skill name a chat in <cwd> can run with $name, the first folder winning a name found twice, sorted. */
+export function chatSkillNames(cwd: string | undefined): string[] {
+    const names = new Set<string>();
+    for (const dir of chatSkillDirs(cwd)) {
+        for (const skill of readSkills(dir)) { names.add(skill.name); }
+    }
+    return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+/** A repository URL `fuseraft skills add` installs from (CLI 1.50.0+): https://, ssh://, file:// or git@host:path. */
+export function isGitSkillUrl(url: string): boolean {
+    const u = url.trim();
+    return /^(https|ssh|file):\/\//i.test(u) || /^git@[^:\s]+:\S+/.test(u);
+}
+
+/** The `fuseraft skills add` arguments for a git source: the URL, then --path and --ref when given. */
+export function gitSkillArgs(url: string, subPath?: string, ref?: string): string[] {
+    const args = [url.trim()];
+    if (subPath?.trim()) { args.push('--path', subPath.trim()); }
+    if (ref?.trim()) { args.push('--ref', ref.trim()); }
+    return args;
 }
 
 export class SkillItemNode extends vscode.TreeItem {

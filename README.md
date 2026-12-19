@@ -43,12 +43,13 @@ It works like the CLI's full-screen REPL.
 
 **Talking to it**
 - Type while it works. **Send** holds a message as a chip above the prompt until the work is done. The chip's send arrow (or Ctrl+Enter instead of Enter) hands it to the model at its next call without stopping anything: after its current tool calls, or as the next turn of a `/goal` run starts. its pencil takes it back into the prompt, and **✕** drops it. `/title` and `/hitl on|off` apply at once, even between the turns of a `/goal` run; other `/commands`, `!commands` and `$skills` wait as a chip. Stopping the turn drops the chips.
-- Completions for `/commands`, `$skills` and `@paths`. An `@path` attaches the file (git-ignored files and `.env` aren't offered).
+- Completions for `/commands`, `$skills` and `@paths`. An `@path` attaches the file (git-ignored files and `.env` aren't offered). A skill added during the chat, in the project or your skills folder, is offered from the next message on (CLI 1.50.0 or later).
 - Paste a screenshot, or attach images with the paperclip. A paste longer than 10 lines or 2,000 characters shows as `[pasted #1 · 40 lines]` and is sent in full (Ctrl+O shows it).
 - **↑/↓** walk your history, **Ctrl+R** searches it.
 - **Ctrl+G** opens the draft in an editor tab beside the panel; each save puts it back in the prompt.
 - `!git status` runs a command yourself: unsandboxed, streamed into the panel, never shown to the model.
 - Switch models from the header without losing the conversation.
+- When the model keeps a to-do list, it's pinned above the prompt as a checklist, and folds to its count once it's all done (CLI 1.50.0 or later).
 
 **Staying in control**
 - With HITL on (the default), shell commands, file writes and other changes ask first, above the prompt; file writes open a real diff. Answer with **y**/**n**, or Esc to deny.
@@ -84,7 +85,7 @@ Bots are managed in [fuseraft web](https://fuseraft.ai/fuseraft-web/guides/bots/
 | `fuseraft: Add to Chat` | Add the editor's selection (or its file) to the message you're writing |
 | `fuseraft: Refresh Chats` / `Refresh Memory` / `Refresh Skills` / `Refresh MCP Servers` | Reload a sidebar view |
 | `fuseraft: Delete Memory` / `Delete All Memories` | Delete one memory entry, or all of them |
-| `fuseraft: Add Skill` / `Remove Skill` | Add or remove a skill |
+| `fuseraft: Add Skill` / `Remove Skill` | Add a skill from a folder or a git repository (CLI 1.50.0 or later), or remove one |
 | `fuseraft: Add MCP Server` / `Remove MCP Server` | Add an MCP server through the chat, or remove a saved one |
 | `fuseraft: Configure fuseraft` | Change your provider, model or API key |
 | `fuseraft: Settings` | Edit the CLI's settings: sampling, memory and sub-agent models, chat limits, timeouts, the tools new chats start with, and more (CLI 1.23.0+) |
