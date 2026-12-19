@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.1 — 2026-12-19
+
+### Fixed
+- In the to-do checklist, a finished step's ✓ was crossed out with its text, and the mark for the step in progress could be tiny in some fonts. The marks are now drawn the same in every font, and only the text is struck through.
+
 ## 0.23.0 — 2026-12-19
 
 ### New
