@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.23.0 — 2026-12-19
+
+### New
+- When the model keeps a to-do list, it's pinned above the prompt as a checklist that updates as it works, and folds to its count once everything is done.
+- **Add Skill** can install a skill from a git repository: give the URL, and optionally the skill's folder in the repository and a branch or tag.
+- A skill added while a chat is open, in the project or your skills folder, is offered by `$` completion from your next message on. The chat says so with a line such as *Skills: new triage*.
+
+### Fixed
+- One-line notices from the CLI were never shown in the panel.
+- `$` completion offered only skills in the global skills folder, not the project's `.fuseraft/skills` or `.agents/skills`, nor `~/.agents/skills`.
+
+### Recommended CLI
+- fuseraft CLI 1.50.0. Older CLIs send no to-do lists or skill notices, and can't install a skill from git.
+
 ## 0.22.0 — 2026-12-16
 
 ### Fixed
