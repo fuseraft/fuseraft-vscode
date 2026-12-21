@@ -16,6 +16,14 @@
       note: 'Theme, dock, bell and banner only apply to fuseraft in the terminal.' },
     { id: 'memory',    title: 'Memory',     prefixes: ['memory'] },
     { id: 'subagent',  title: 'Sub-agents', prefixes: ['subagent'] },
+    { id: 'goal',      title: 'Goals',      prefixes: ['goal'],
+      note: 'Defaults for <code>/goal</code>: how many audits, how many tokens, and which model audits.' },
+    { id: 'instructions', title: 'Instructions', prefixes: ['instructions'],
+      note: 'Read when a chat starts, along with <code>~/.fuseraft/AGENTS.md</code>.' },
+    { id: 'shell',     title: 'Shell commands', prefixes: ['shell'],
+      note: 'Which of your environment variables the agent\'s shell commands get.' },
+    { id: 'mcp',       title: 'MCP servers', prefixes: ['mcp'],
+      note: 'Your saved servers. A change here applies to new chats; to switch a server in an open chat, use Turn On or Turn Off in the MCP view.' },
     { id: 'skills',    title: 'Skills',     prefixes: ['skills', 'skillCuration'] },
     { id: 'telemetry', title: 'Telemetry',  prefixes: ['telemetry'] },
   ];
@@ -30,6 +38,11 @@
   /** "maxTurnInputTokens" → "Max turn input tokens". */
   function labelFor(key) {
     if (LABELS[key]) return LABELS[key];
+    // mcp.<server>.<field>: the server's name can hold dots, so the field is the last part.
+    if (key.startsWith('mcp.')) {
+      const field = key.slice(key.lastIndexOf('.') + 1);
+      return `${key.slice(4, key.lastIndexOf('.'))}: ${labelFor('x.' + field).toLowerCase()}`;
+    }
     const words = key.slice(key.indexOf('.') + 1).split(/(?=[A-Z])/).map(w => w.toLowerCase());
     const text = words.map(w => WORDS[w] || w).join(' ');
     return text.charAt(0).toUpperCase() + text.slice(1);

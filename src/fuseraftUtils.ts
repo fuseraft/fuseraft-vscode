@@ -358,6 +358,24 @@ export function exportChatFromCli(sessionId: string): Promise<{ markdown: string
     });
 }
 
+/**
+ * Deletes a saved chat with everything it left (`fuseraft sessions --repl --delete`): its snapshot, event log, tool
+ * output and images no other chat uses. `unsupported` from a CLI that predates it, which refuses --delete with --repl.
+ */
+export function deleteChatFromCli(sessionId: string): Promise<'deleted' | 'unsupported' | { error: string }> {
+    return new Promise(resolve => {
+        const env: NodeJS.ProcessEnv = { ...process.env, ...getFuseraftHomeEnvOverride() };
+        execFile(getBinary(), ['sessions', '--repl', '--delete', sessionId], { env, timeout: 30_000 }, (err, stdout, stderr) => {
+            const said = `${stdout ?? ''}${stderr ?? ''}`;
+            if (!err) { resolve('deleted'); }
+            else if (/only lists chats/.test(said)) { resolve('unsupported'); }
+            else if (/No saved chat/.test(said)) { resolve('deleted'); }
+            else if ((err as NodeJS.ErrnoException).code === 'ENOENT') { resolve('unsupported'); }
+            else { resolve({ error: said.trim() || err.message }); }
+        });
+    });
+}
+
 /** A tool category and whether new chats start with it on, as `fuseraft settings tools --json` lists it. */
 export interface CliToolCategory {
     name: string;

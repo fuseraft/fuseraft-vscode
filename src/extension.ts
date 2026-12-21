@@ -14,11 +14,30 @@ import {
     getBinary, runInTerminal, terminalCommand,
     runInstaller, runUpdate, removeCliInstallation, cliCanSelfUpdate, acceptsSelfUpdatingCli, checkCli, invalidateCliCache, disposeOutputChannel, pollForInstalledBinary,
     readReplSessions, formatRelativeTime, ReplSessionInfo,
-    getMemoryReplDir, getFuseraftHome, getReplSessionsDir, writeReplSessionTitle, exportChatFromCli,
+    getMemoryReplDir, getFuseraftHome, getReplSessionsDir, writeReplSessionTitle, exportChatFromCli, deleteChatFromCli, setCliSetting,
 } from './fuseraftUtils';
 import { isConfigured, runSetupWizard } from './setupWizard';
 import { chatToMarkdown, exportFileName } from './chatExport';
 import { uninstallFuseraft } from './uninstall';
+
+/**
+ * Turns a saved MCP server on or off. An open chat does it with /mcp, which also connects or stops the server there;
+ * otherwise the setting is saved through the CLI, which needs fuseraft 1.52 or later.
+ */
+async function switchMcpServer(arg: McpServerNode | undefined, on: boolean): Promise<void> {
+    if (!arg || arg.server.source !== 'saved') { return; }
+    const name = arg.server.name;
+    if (ReplPanelProvider.liveSessionId) {
+        ReplPanelProvider.runCommand(`/mcp ${on ? 'enable' : 'disable'} ${name}`, workspaceRoot());
+        return;
+    }
+    const saved = await setCliSetting(`mcp.${name}.enabled`, on ? 'true' : 'false');
+    if ('unsupported' in saved || ('error' in saved && /Unknown setting key/.test(saved.error))) {
+        vscode.window.showWarningMessage('Turning an MCP server on or off needs fuseraft CLI 1.52.0 or later. Update it with "fuseraft update".');
+    } else if ('error' in saved) {
+        vscode.window.showErrorMessage(`Could not turn ${name} ${on ? 'on' : 'off'}: ${saved.error}`);
+    }
+}
 
 export function activate(context: vscode.ExtensionContext): void {
     const chatProvider = new ReplSessionTreeProvider();
@@ -252,10 +271,16 @@ export function activate(context: vscode.ExtensionContext): void {
             );
             if (confirm !== 'Delete') { return; }
 
-            try {
-                fs.unlinkSync(path.join(getReplSessionsDir(), `repl-${session.sessionId}.json`));
-            } catch (err: unknown) {
-                vscode.window.showErrorMessage(`Could not delete chat: ${err instanceof Error ? err.message : String(err)}`);
+            const deleted = await deleteChatFromCli(session.sessionId);
+            if (typeof deleted === 'object') {
+                vscode.window.showErrorMessage(`Could not delete chat: ${deleted.error}`);
+            } else if (deleted === 'unsupported') {
+                // An older CLI can't delete a chat; its snapshot goes, leaving its log until the CLI is updated.
+                try {
+                    fs.unlinkSync(path.join(getReplSessionsDir(), `repl-${session.sessionId}.json`));
+                } catch (err: unknown) {
+                    vscode.window.showErrorMessage(`Could not delete chat: ${err instanceof Error ? err.message : String(err)}`);
+                }
             }
             chatProvider.refresh();
         })
@@ -493,6 +518,8 @@ export function activate(context: vscode.ExtensionContext): void {
                 ReplPanelProvider.show('', undefined, workspaceRoot());
             }
         }),
+        vscode.commands.registerCommand('fuseraft.mcpEnable', (arg?: McpServerNode) => switchMcpServer(arg, true)),
+        vscode.commands.registerCommand('fuseraft.mcpDisable', (arg?: McpServerNode) => switchMcpServer(arg, false)),
         vscode.commands.registerCommand('fuseraft.mcpLogin', (arg?: McpServerNode) => {
             if (arg) { ReplPanelProvider.runCommand(`/mcp login ${arg.server.name}`, workspaceRoot()); }
         }),

@@ -141,6 +141,16 @@
         "icon": "$(debug-restart)"
       },
       {
+        "command": "fuseraft.mcpEnable",
+        "title": "Turn On",
+        "category": "fuseraft"
+      },
+      {
+        "command": "fuseraft.mcpDisable",
+        "title": "Turn Off",
+        "category": "fuseraft"
+      },
+      {
         "command": "fuseraft.mcpLogin",
         "title": "Log In",
         "category": "fuseraft"
@@ -401,7 +411,7 @@
         },
         {
           "command": "fuseraft.mcpReconnect",
-          "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\./",
+          "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\.(?!.*\\.off$)/",
           "group": "inline@1"
         },
         {
@@ -411,17 +421,17 @@
         },
         {
           "command": "fuseraft.mcpReconnect",
-          "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\./",
+          "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\.(?!.*\\.off$)/",
           "group": "1_mcp@1"
         },
         {
           "command": "fuseraft.mcpLogin",
-          "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\.saved\\.http\\.oauth$/",
+          "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\.saved\\.http\\.oauth\\./",
           "group": "1_mcp@2"
         },
         {
           "command": "fuseraft.mcpLogout",
-          "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\.saved\\.http\\.oauth$/",
+          "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\.saved\\.http\\.oauth\\./",
           "group": "1_mcp@3"
         },
         {
@@ -430,6 +440,15 @@
           "group": "1_mcp@4"
         },
         {
+          "command": "fuseraft.mcpDisable",
+          "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\.saved\\..*\\.on$/",
+          "group": "1_mcp@5"
+        },
+        {
+          "command": "fuseraft.mcpEnable",
+          "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\.saved\\..*\\.off$/",
+          "group": "1_mcp@5"
+        },        {
           "command": "fuseraft.mcpRemove",
           "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\.saved\\./",
           "group": "2_danger"
@@ -461,6 +480,13 @@
           "when": "false"
         },
         {
+          "command": "fuseraft.mcpEnable",
+          "when": "false"
+        },
+        {
+          "command": "fuseraft.mcpDisable",
+          "when": "false"
+        },        {
           "command": "fuseraft.mcpLogin",
           "when": "false"
         },
