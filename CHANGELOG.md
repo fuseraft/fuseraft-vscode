@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.24.0 — 2026-12-21
+
+### New
+- In the **MCP** view, saved servers have **Turn On** and **Turn Off**. With a chat open, the chat connects or stops the server at once; otherwise new chats pick up the change. A server that's off is shown as *off*.
+- The **Settings** panel has Goals, Instructions, Shell commands and MCP servers sections, for the settings fuseraft CLI 1.52.0 adds: `/goal` limits, which instruction files are read, which environment variables shell commands get, and each saved MCP server's on/off switch, tool lists and timeouts.
+
+### Fixed
+- **Delete Chat** left the chat's event log on disk, with every message and tool result in it. It now deletes the log, the chat's tool output and any images no other chat uses.
+
+### Recommended CLI
+- fuseraft CLI 1.52.0. With an older CLI, **Delete Chat** deletes only the saved chat as before, and MCP servers can be turned on or off only from an open chat.
+
 ## 0.23.1 — 2026-12-19
 
 ### Fixed

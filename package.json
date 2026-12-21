@@ -2,7 +2,7 @@
   "name": "fuseraft",
   "displayName": "fuseraft",
   "description": "Open-source coding agent for VS Code that works with any model — Claude, GPT, Grok, Gemini, or local models via Ollama. Edits files and runs commands with your approval.",
-  "version": "0.23.1",
+  "version": "0.24.0",
   "publisher": "fuseraft",
   "license": "MIT",
   "repository": {
@@ -448,7 +448,8 @@
           "command": "fuseraft.mcpEnable",
           "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\.saved\\..*\\.off$/",
           "group": "1_mcp@5"
-        },        {
+        },
+        {
           "command": "fuseraft.mcpRemove",
           "when": "view == fuseraft.mcp && viewItem =~ /^mcpServer\\.saved\\./",
           "group": "2_danger"
@@ -486,7 +487,8 @@
         {
           "command": "fuseraft.mcpDisable",
           "when": "false"
-        },        {
+        },
+        {
           "command": "fuseraft.mcpLogin",
           "when": "false"
         },
