@@ -16,6 +16,8 @@ export interface McpServerInfo {
     headerNames: string[];
     /** 'saved' by /mcp add in ~/.fuseraft/settings.json; 'launcher' from FUSERAFT_MCP_SERVERS. */
     source: 'saved' | 'launcher';
+    /** False when its `enabled` is false (fuseraft 1.52+): new chats don't start it. */
+    enabled: boolean;
 }
 
 export function getConfigPath(): string {
@@ -44,6 +46,7 @@ function toServer(raw: unknown, source: McpServerInfo['source']): McpServerInfo 
         oauth: !!field(o, 'OAuth'),
         headerNames: headers && typeof headers === 'object' ? Object.keys(headers as object) : [],
         source,
+        enabled: field(o, 'Enabled') !== false,
     };
 }
 
@@ -85,7 +88,8 @@ export class McpServerNode extends vscode.TreeItem {
     constructor(public readonly server: McpServerInfo) {
         super(server.name, vscode.TreeItemCollapsibleState.None);
         // The label goes first: a long URL would cut it off.
-        this.description = server.source === 'launcher' ? `provided by the launcher · ${server.target}` : server.target;
+        this.description = server.source === 'launcher' ? `provided by the launcher · ${server.target}`
+            : server.enabled ? server.target : `off · ${server.target}`;
         const md = new vscode.MarkdownString();
         md.appendMarkdown(`**${server.name}**\n\n`);
         md.appendMarkdown(server.transport === 'http' ? 'Streamable HTTP: ' : 'Runs: ');
@@ -94,11 +98,12 @@ export class McpServerNode extends vscode.TreeItem {
         if (server.oauth) { md.appendMarkdown('\nSigns in with OAuth.\n'); }
         md.appendMarkdown(server.source === 'launcher'
             ? `\nProvided by whatever launched VS Code, in ${LAUNCHER_ENV_VAR}. It can't be removed here.`
-            : '\nSaved by /mcp add. Every new chat connects it.');
+            : server.enabled ? '\nSaved by /mcp add. Every new chat connects it.' : '\nTurned off: new chats don\'t start it until it\'s turned on.');
         this.tooltip = md;
-        this.iconPath = new vscode.ThemeIcon(server.transport === 'http' ? 'globe' : 'terminal');
-        // Menus key off these: remove is for saved servers, log in/out for OAuth ones, the stderr log for stdio.
-        this.contextValue = ['mcpServer', server.source, server.transport, ...(server.oauth ? ['oauth'] : [])].join('.');
+        this.iconPath = new vscode.ThemeIcon(!server.enabled ? 'circle-slash' : server.transport === 'http' ? 'globe' : 'terminal');
+        // Menus key off these: remove and on/off are for saved servers, log in/out for OAuth ones, the stderr log for stdio.
+        this.contextValue = ['mcpServer', server.source, server.transport, ...(server.oauth ? ['oauth'] : []),
+            ...(server.source === 'saved' ? [server.enabled ? 'on' : 'off'] : [])].join('.');
     }
 }
 
