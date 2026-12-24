@@ -179,13 +179,15 @@ function isCommand(text){ return /^[\/!]/.test(text); }
 // Mirrors ReplLineReader's SlashCommands/SubCommands in fuseraft-cli — keep in sync,
 // except /run, which hands off to multi-agent orchestration and isn't offered here.
 const SLASH_COMMANDS = [
-  '/adversarial','/agent','/agents','/assist','/clear','/compact','/context',
-  '/conversation','/delegate','/events','/execute','/exit','/explore',
-  '/fork','/goal','/help','/hitl','/history','/image','/last','/locate',
-  '/max-tokens','/mcp','/memory','/model','/models','/paste','/plan',
-  '/provider','/reasoning','/recover','/resume','/retry','/rewind',
-  '/safe-mode','/save','/seed','/sessions','/snapshot','/switch',
-  '/system','/temperature','/tools','/top-p','/undo',
+  '/adversarial','/agent','/agents','/apply','/approvals','/assist',
+  '/clear','/compact','/context','/conversation','/copy','/cost',
+  '/delegate','/diff','/dock','/events','/execute','/exit','/explore',
+  '/fork','/goal','/help','/history','/hitl','/image','/init','/last',
+  '/locate','/max-tokens','/mcp','/memory','/model','/models','/paste',
+  '/plan','/provider','/reasoning','/recover','/replay','/resume','/retry',
+  '/review','/rewind','/run','/safe-mode','/sandbox','/save','/seed',
+  '/sessions','/skills','/snapshot','/style','/switch','/system','/tasks',
+  '/temperature','/theme','/title','/tools','/top-p','/undo',
 ];
 const SUB_COMMANDS = {
   '/adversarial':  ['off','on'],
@@ -198,6 +200,8 @@ const SUB_COMMANDS = {
   '/provider':     ['setup'],
   '/safe-mode':    ['off','on'],
   '/seed':         ['reset'],
+  '/style':        ['concise','default','explanatory','learning'],
+  '/tasks':        ['drop'],
   '/temperature':  ['reset'],
   '/tools':        ['disable','enable','restrict','unrestrict'],
   '/top-p':        ['reset'],
@@ -1908,6 +1912,14 @@ const $stRight = document.getElementById('st-right');
 let statusInfo = null;
 let busySince = 0, busyTimer = null, busy = false;
 
+// Matches the CLI's ModelPricing.Format, so the panel and the terminal show the same figure.
+function fmtCost(d){
+  if(d===0) return '$0.00';
+  if(d<0.01) return '$'+d.toFixed(4);
+  if(d<1) return '$'+d.toFixed(3);
+  return '$'+d.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+
 function renderStatus(){
   if(toolsOpen()) renderToolsNote();
   if(!statusInfo){ $stLeft.innerHTML=''; }
@@ -1924,6 +1936,8 @@ function renderStatus(){
       parts.push('<span class="st-tok" title="Tokens the provider reported this session; cached is the share of input served from its cache">'
         + fmtCount(tokens)+' tokens'+cached+'</span>');
     }
+    if(typeof statusInfo.costUsd === 'number')
+      parts.push('<span class="st-tok" title="What this chat has cost at list prices (CLI 1.54.0+). /cost shows the breakdown">'+fmtCost(statusInfo.costUsd)+'</span>');
     const hitl = (statusInfo.modes||[]).includes('hitl');
     for(const m of (statusInfo.modes||[])) if(m!=='hitl') parts.push('<span class="st-mode">'+esc(m)+'</span>');
     const tip = hitl

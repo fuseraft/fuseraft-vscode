@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.0 — 2026-12-24
+
+### New
+- The chat's status line shows what the chat has cost at list prices, next to the tokens, as the terminal does. It needs fuseraft CLI 1.54.0, which sends the cost; with an older CLI, or a model without a price, nothing is shown.
+- Slash-command completion knows fuseraft CLI 1.54.0's new commands, `/diff`, `/review`, `/init`, `/cost`, `/style`, `/tasks` and `/apply`, and the older ones it was missing: `/approvals`, `/copy`, `/dock`, `/replay`, `/run`, `/sandbox`, `/skills`, `/theme` and `/title`. `/style` and `/tasks` complete their options too.
+
+### Recommended CLI
+- fuseraft CLI 1.54.0. Everything else works with an older CLI.
+
 ## 0.24.0 — 2026-12-21
 
 ### New
