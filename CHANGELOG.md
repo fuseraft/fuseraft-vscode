@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.26.0 — 2026-12-29
+
+### New
+- Attached images show a thumbnail in their chip above the prompt: pasted screenshots, and image files added with the paperclip, dropped on the chat or sent with **Add File to Chat**. Click a thumbnail to see the image full size; Escape or a click closes it. Only files attached in that chat are previewed, up to 10 MB.
+- The README has screenshots of each part of the extension: the chat, starting a chat, attachments, the tools menu, the sidebar, setup and Settings.
+
+### Fixed
+- In a narrow chat panel, the status line lost the model name and cut off its end. The shortcut hints now give way first, then the token count, and the model name shortens last.
+- In a narrow chat panel, the approval bar squeezed what it was asking about (a commit message, say) into a thin column. Its buttons now move below the details when they don't fit.
+- The setup screen suggested models that are retired or outdated for every provider, such as `gpt-4o`, `gemini-2.0-flash` and `deepseek-chat`. It now suggests each provider's current models, and the Mistral and DeepSeek choices no longer name Codestral and "reasoner".
+- The extension package is about half the size: the README's screenshots are no longer bundled in it.
+
 ## 0.25.0 — 2026-12-24
 
 ### New
