@@ -1987,7 +1987,7 @@ function renderStatus(){
     const input = statusInfo.input||0, tokens = input + (statusInfo.output||0);
     if(tokens > 0){
       const cached = statusInfo.cached > 0 && input > 0 ? ' ('+Math.floor(statusInfo.cached*100/input)+'% cached)' : '';
-      parts.push('<span class="st-tok" title="Tokens the provider reported this session; cached is the share of input served from its cache">'
+      parts.push('<span class="st-tok st-tokcount" title="Tokens the provider reported this session; cached is the share of input served from its cache">'
         + fmtCount(tokens)+' tokens'+cached+'</span>');
     }
     if(typeof statusInfo.costUsd === 'number')

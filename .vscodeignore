@@ -11,3 +11,4 @@ out/test/**
 .fuseraft/**
 ISSUE.md
 test/**
+docs/**
