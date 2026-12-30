@@ -13,6 +13,7 @@ import { chatSkillNames } from './skillsTreeProvider';
 import { showDiffPreview, closeDiffPreview } from './diffContentProvider';
 import { EditorTracker, SelectionAttachment } from './editorContext';
 import { isConfigured } from './setupWizard';
+import { imageDataUrl } from './imageThumb';
 
 /** How much of what the chat's CLI wrote to stderr is kept, to show when it stops before the chat is ready. */
 const STDERR_TAIL_CHARS = 2000;
@@ -264,6 +265,7 @@ export class ReplPanelProvider {
     static attach(files: { name: string; path: string }[], selections: SelectionAttachment[], cwd?: string, text?: string): void {
         const deliver = (cur: ReplPanelProvider) => {
             cur._panel.reveal();
+            files.forEach(f => cur._attachedFiles.add(f.path));
             cur._post({
                 type: 'attach',
                 files,
@@ -318,6 +320,8 @@ export class ReplPanelProvider {
     private _status: Omit<LiveStatus, 'title'> = { model: '', busy: false };
     /** Messages for the webview held until its script is listening; ones posted before then would be lost. */
     private _pending: object[] | undefined = [];
+    /** Files attached in this panel: the only ones its chips may ask to preview. */
+    private readonly _attachedFiles = new Set<string>();
 
     private constructor(panel: vscode.WebviewPanel, model: string, resumeId?: string, cwd?: string) {
         this._panel    = panel;
@@ -382,6 +386,7 @@ export class ReplPanelProvider {
                     title: 'Attach files to message',
                 }).then(uris => {
                     if (uris && uris.length > 0) {
+                        uris.forEach(u => this._attachedFiles.add(u.fsPath));
                         this._panel.webview.postMessage({
                             type: 'files_picked',
                             files: uris.map(u => ({
@@ -401,6 +406,11 @@ export class ReplPanelProvider {
                 this._postActiveFile();
                 void this._postStarters();
                 pending.forEach(m => this._panel.webview.postMessage(m));
+            } else if (msg.type === 'image_thumb' && typeof msg.path === 'string' && this._attachedFiles.has(msg.path)) {
+                const file = msg.path;
+                void imageDataUrl(file).then(data => {
+                    if (data) { this._panel.webview.postMessage({ type: 'image_thumb', path: file, data }); }
+                });
             } else if (msg.type === 'open_file' && typeof msg.path === 'string') {
                 this._openFile(msg.path, msg.line, msg.endLine);
             } else if (msg.type === 'check_paths' && Array.isArray(msg.paths)) {
@@ -422,6 +432,7 @@ export class ReplPanelProvider {
                     .map(u => { try { return vscode.Uri.parse(u, true); } catch { return undefined; } })
                     .filter((u): u is vscode.Uri => u?.scheme === 'file' && fs.existsSync(u.fsPath))
                     .map(u => ({ name: path.basename(u.fsPath), path: u.fsPath }));
+                files.forEach(f => this._attachedFiles.add(f.path));
                 if (files.length > 0) { this._post({ type: 'attach', files, selections: [] }); }
             } else if (msg.type === 'open_text' && typeof msg.text === 'string') {
                 void vscode.workspace.openTextDocument({ content: msg.text, language: 'plaintext' })
@@ -844,13 +855,14 @@ export class ReplPanelProvider {
         const webview = this._panel.webview;
         const media = (file: string) => webview.asWebviewUri(vscode.Uri.joinPath(ReplPanelProvider.extensionUri, 'media', file));
         // The page shows model output, so it runs only its own scripts and loads nothing from the network: a remote
-        // image or stylesheet in a reply would otherwise be fetched unasked.
+        // image or stylesheet in a reply would otherwise be fetched unasked. data: images are the previews of attached
+        // images; markdown.js never turns a reply's image into an <img>.
         const nonce = crypto.randomBytes(16).toString('base64');
         return /* html */`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource}; style-src ${webview.cspSource}; font-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource}; font-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="${media('repl.css')}">
 </head>
