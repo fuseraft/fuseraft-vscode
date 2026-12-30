@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { checkCli, getFuseraftHome, getGlobalConfigPath, GLOBAL_CONFIG_GLOB, listCliSettings, listCliTools, setCliSetting } from './fuseraftUtils';
 import { fuseraftMarkSvg } from './setupWizard';
+import { tildify } from './displayPath';
 
 /** Singleton panel: reuse it if it's already open. */
 let _panel: vscode.WebviewPanel | undefined;
@@ -102,17 +103,19 @@ function getHtml(webview: vscode.Webview, extensionUri: vscode.Uri, configPath: 
 <link rel="stylesheet" href="${media('settings.css')}">
 </head>
 <body>
+<nav id="toc" aria-label="Sections" hidden></nav>
 <main>
     <header>
         ${fuseraftMarkSvg('icon-mark', 'fr-mark-settings')}
         <div>
             <h1>fuseraft settings</h1>
-            <p>Defaults for every chat, saved in <a href="#" id="configLink" title="Open the file">${escHtml(configPath)}</a> and shared with fuseraft in the terminal. New chats use them; restart an open chat to apply a change.</p>
+            <p>Defaults for every chat, saved in <a href="#" id="configLink" title="Open the file">${escHtml(tildify(configPath))}</a> and shared with fuseraft in the terminal. New chats use them; restart an open chat to apply a change.</p>
         </div>
     </header>
 
     <div class="toolbar" id="toolbar">
         <input type="search" id="search" placeholder="Search settings" aria-label="Search settings">
+        <select id="jump" aria-label="Go to section" hidden></select>
         <label class="only-changed"><input type="checkbox" id="onlyChanged"> Changed only</label>
     </div>
 

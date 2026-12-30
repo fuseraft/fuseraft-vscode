@@ -6,6 +6,8 @@
   const searchEl   = $('search');
   const changedEl  = $('onlyChanged');
   const noMatchEl  = $('noMatch');
+  const tocEl      = $('toc');
+  const jumpEl     = $('jump');
 
   // Keys group by the part before the dot; skills and skillCuration share a section.
   const SECTIONS = [
@@ -171,6 +173,63 @@
       shown += any;
     }
     noMatchEl.hidden = shown > 0 || settings.length === 0;
+    renderToc();
+  }
+
+  /* ── Section list: a column beside the settings in a wide panel, a dropdown by the search in a narrow one. It
+     lists the sections the filter leaves, with how many rows each shows. */
+  let jumpedTo = null;
+
+  function renderToc() {
+    const secs = [...sectionsEl.querySelectorAll('section:not([hidden])')];
+    tocEl.hidden = jumpEl.hidden = secs.length === 0;
+    const title = (sec) => sec.querySelector('h2').textContent;
+    const count = (sec) => sec.querySelectorAll(sec.dataset.section === 'tools' ? '.tcat' : '.setting:not([hidden])').length;
+    tocEl.innerHTML = secs.map(sec => `<a href="#" data-go="${esc(sec.dataset.section)}">${esc(title(sec))}<span class="toc-count">${count(sec)}</span></a>`).join('');
+    jumpEl.innerHTML = secs.map(sec => `<option value="${esc(sec.dataset.section)}">${esc(title(sec))}</option>`).join('');
+    markCurrent();
+  }
+
+  function markCurrent() {
+    const secs = [...sectionsEl.querySelectorAll('section:not([hidden])')];
+    if (!secs.length) return;
+    let cur = secs.find(sec => sec.dataset.section === jumpedTo);
+    if (!cur) {
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+      // The toolbar is pinned over the top of the page: a section is current once its heading reaches it.
+      const line = $('toolbar').getBoundingClientRect().bottom + 8;
+      cur = atBottom ? secs[secs.length - 1] : secs.filter(sec => sec.getBoundingClientRect().top <= line).pop() || secs[0];
+    }
+    for (const a of tocEl.querySelectorAll('a')) {
+      const on = a.dataset.go === cur.dataset.section;
+      a.classList.toggle('current', on);
+      if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+    }
+    jumpEl.value = cur.dataset.section;
+  }
+
+  function goToSection(id) {
+    const sec = sectionsEl.querySelector(`section[data-section="${CSS.escape(id)}"]`);
+    if (!sec) return;
+    sec.scrollIntoView({ block: 'start' });
+    // The last sections can't scroll to the top, so the one asked for stays current until the reader scrolls.
+    jumpedTo = id;
+    markCurrent();
+  }
+
+  tocEl.addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-go]');
+    if (!a) return;
+    e.preventDefault();
+    goToSection(a.dataset.go);
+  });
+  jumpEl.addEventListener('change', () => goToSection(jumpEl.value));
+  window.addEventListener('scroll', markCurrent, { passive: true });
+  for (const type of ['wheel', 'touchmove', 'keydown', 'mousedown']) {
+    window.addEventListener(type, (e) => {
+      if (e.target === jumpEl || (e.target.closest && e.target.closest('#toc'))) return;
+      if (jumpedTo) { jumpedTo = null; markCurrent(); }
+    }, { passive: true });
   }
 
   /* ── Tools: a switch per category and per tool, saved as repl.plugins (optional plugins on) and

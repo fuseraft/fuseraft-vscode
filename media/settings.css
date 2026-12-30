@@ -107,6 +107,28 @@ footer{
   border-top:1px solid var(--vscode-widget-border,rgba(128,128,128,.2))
 }
 
+/* Section list: a column at the left in a wide panel, where the settings move over to clear it; a dropdown by the
+   search in a narrow one. */
+#toc{display:none;position:fixed;top:32px;left:max(12px, calc(50% - 556px));width:168px;max-height:calc(100vh - 48px);
+  overflow-y:auto;flex-direction:column;gap:1px}
+#toc a{
+  display:flex;align-items:baseline;gap:8px;padding:4px 10px;border-left:2px solid transparent;border-radius:0 4px 4px 0;
+  color:var(--vscode-foreground);opacity:.75;text-decoration:none
+}
+#toc a:hover{opacity:1;background:var(--vscode-list-hoverBackground)}
+#toc a:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:-1px}
+#toc a.current{
+  opacity:1;font-weight:600;border-left-color:var(--vscode-focusBorder);
+  background:var(--vscode-list-inactiveSelectionBackground,rgba(128,128,128,.15))
+}
+.toc-count{margin-left:auto;font-size:.88em;font-weight:400;opacity:.65;font-variant-numeric:tabular-nums}
+#jump{flex:0 1 auto;min-width:0;max-width:42%}
+@media (min-width:1000px){
+  #toc{display:flex}
+  #jump{display:none}
+  main{width:auto;margin-left:max(200px, calc(50% - 360px));margin-right:auto}
+}
+
 @media (max-width:420px){
   main{padding:20px 14px}
   .control input[type=number]{width:120px}
