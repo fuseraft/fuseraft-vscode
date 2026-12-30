@@ -59,9 +59,18 @@ function isImagePath(p){
 
 function lineRange(a,b){ return a===b ? String(a) : a+'-'+b; }
 
-function makeChip(text, title, onRemove, onOpen){
+function makeChip(text, title, onRemove, onOpen, thumb){
   const chip=document.createElement('span');
   chip.className='attach-chip';
+  if(thumb){
+    const img=document.createElement('img');
+    img.className='attach-thumb';
+    img.src=thumb; img.alt='';
+    img.title='Preview';
+    img.addEventListener('click', e=>{ e.stopPropagation(); showImagePreview(thumb, text); });
+    chip.classList.add('has-thumb');
+    chip.appendChild(img);
+  }
   const label=document.createElement('span');
   label.textContent=text;
   if(title) chip.title=title;
@@ -114,12 +123,50 @@ function renderAttachments(){
       sel.path ? ()=>vscode.postMessage({type:'open_file', path: sel.path, line: sel.startLine, endLine: sel.endLine}) : null));
   }
   pastedImages.forEach((img,idx)=>{
-    $attachRow.appendChild(makeChip('image: '+img.name, '', ()=>{ pastedImages.splice(idx,1); }));
+    $attachRow.appendChild(makeChip(img.name, '', ()=>{ pastedImages.splice(idx,1); }, null, img.data));
   });
   for(const {name,path} of attachedFiles){
-    $attachRow.appendChild(makeChip(name, path, ()=>{ attachedFiles=attachedFiles.filter(f=>f.path!==path); }));
+    const thumb = isImagePath(path) ? imageThumb(path) : undefined;
+    $attachRow.appendChild(makeChip(name, path, ()=>{ attachedFiles=attachedFiles.filter(f=>f.path!==path); }, null, thumb));
   }
 }
+
+/* An attached image file's preview: the extension reads it (the page can't load files) and answers with
+   'image_thumb'. null means asked and not answered yet, or the file couldn't be read: no second ask. */
+const imageThumbs = new Map();
+function imageThumb(path){
+  if(!imageThumbs.has(path)){
+    imageThumbs.set(path, null);
+    vscode.postMessage({type:'image_thumb', path});
+  }
+  return imageThumbs.get(path) || undefined;
+}
+
+// A larger look at an attached image; Escape or a click closes it.
+function showImagePreview(src, name){
+  closeImagePreview();
+  const box=document.createElement('div');
+  box.id='image-preview';
+  box.setAttribute('role','dialog');
+  box.setAttribute('aria-label', name);
+  const img=document.createElement('img');
+  img.src=src; img.alt=name;
+  const cap=document.createElement('div');
+  cap.className='image-preview-name';
+  cap.textContent=name;
+  box.append(img, cap);
+  box.addEventListener('click', closeImagePreview);
+  document.body.appendChild(box);
+}
+function closeImagePreview(){
+  const box=document.getElementById('image-preview');
+  if(!box) return false;
+  box.remove();
+  return true;
+}
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape' && closeImagePreview()){ e.preventDefault(); e.stopPropagation(); }
+}, true);
 
 function hasAttachments(){ return attachedFiles.length>0 || attachedSelections.length>0; }
 
@@ -1873,6 +1920,13 @@ window.addEventListener('message',evt=>{
 
     case 'files_picked':
       addAttachments(msg.files, []);
+      break;
+
+    case 'image_thumb':
+      if(typeof msg.path==='string' && typeof msg.data==='string' && /^data:image\//.test(msg.data)){
+        imageThumbs.set(msg.path, msg.data);
+        renderAttachments();
+      }
       break;
 
     case 'attach':

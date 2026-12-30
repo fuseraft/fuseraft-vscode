@@ -328,6 +328,23 @@ body{
   background:var(--vscode-badge-background);
   color:var(--vscode-badge-foreground)
 }
+.attach-chip.has-thumb{padding:3px 8px 3px 3px;border-radius:8px}
+.attach-thumb{
+  width:44px;height:32px;object-fit:cover;object-position:top left;border-radius:5px;cursor:zoom-in;
+  background:var(--vscode-editor-background);
+  box-shadow:0 0 0 1px rgba(255,255,255,.18)
+}
+.attach-thumb:hover{box-shadow:0 0 0 1px var(--vscode-focusBorder)}
+#image-preview{
+  position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:8px;padding:24px;box-sizing:border-box;
+  background:rgba(0,0,0,.88);cursor:zoom-out
+}
+#image-preview img{
+  max-width:100%;max-height:calc(100% - 32px);object-fit:contain;border-radius:4px;
+  box-shadow:0 4px 24px rgba(0,0,0,.5)
+}
+.image-preview-name{font-size:12px;color:#fff;opacity:.85}
 .attach-chip-remove{
   cursor:pointer;opacity:.6;font-size:10px;line-height:1;
   padding:1px 2px;border-radius:2px
