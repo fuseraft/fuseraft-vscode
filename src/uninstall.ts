@@ -64,10 +64,10 @@ export async function uninstallFuseraft(): Promise<void> {
     // A running chat keeps the CLI open: Windows can't delete it, and it would write new data as the old goes.
     if (ReplPanelProvider.hasChat) {
         const ok = await vscode.window.showWarningMessage(
-            'Uninstalling closes your fuseraft chat.', { modal: true }, 'Close Chat and Continue'
+            'Uninstalling closes your fuseraft chats.', { modal: true }, 'Close Chats and Continue'
         );
         if (!ok) { return; }
-        await ReplPanelProvider.closeChat();
+        await ReplPanelProvider.closeChats();
     }
 
     const args = pick.purge ? ['uninstall', '--purge'] : ['uninstall'];
@@ -92,7 +92,7 @@ export async function uninstallFuseraft(): Promise<void> {
 
         invalidateCliCache();
         void checkCli();
-        if (pick.purge) { ReplPanelProvider.forgetChat(); }
+        if (pick.purge) { ReplPanelProvider.forgetChats(); }
         await resetBinaryPath();
         const choice = await vscode.window.showInformationMessage(
             pick.purge ? 'fuseraft and all of its data were removed.' : `The fuseraft CLI was removed. Your data is still in ${home}.`,

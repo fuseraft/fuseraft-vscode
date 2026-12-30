@@ -20,14 +20,12 @@ const STDERR_TAIL_CHARS = 2000;
 
 const VIEW_TYPE = 'fuseraftRepl';
 
-function sameTab(a: vscode.Tab, b: vscode.Tab): boolean {
-    return a === b || (a.group.viewColumn === b.group.viewColumn && a.label === b.label);
-}
-
 // A tab's webview view type carries a prefix VS Code adds (mainThreadWebview-fuseraftRepl).
 function isChatTab(tab: vscode.Tab): boolean {
     return tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith(VIEW_TYPE);
 }
+/** The open chats' sessions, kept for a reload; SESSION_KEY held the one chat before there could be several. */
+const OPEN_CHATS_KEY = 'fuseraft.openChats';
 const SESSION_KEY = 'fuseraft.chatSession';
 
 /** How many file paths one check_paths message may ask about; the webview sends them in batches of this size. */
@@ -39,74 +37,101 @@ interface ReplEvent {
 }
 
 export class ReplPanelProvider {
-    private static _current: ReplPanelProvider | undefined;
+    /** Every open chat tab, the one used least recently first. */
+    private static readonly _chats: ReplPanelProvider[] = [];
     static extensionUri: vscode.Uri;
     static editors: EditorTracker;
-    /** The workspace's state, where the chat's session is kept for a reload (see show). */
+    /** The workspace's state, where the open chats' sessions are kept for a reload (see show). */
     static memento: vscode.Memento | undefined;
 
-    /** Whether the chat panel is the active editor tab. */
-    static get isActive(): boolean {
-        return ReplPanelProvider._current?._panel.active ?? false;
+    /** The chat used last: where Add to Chat, Fix with fuseraft and the sidebar's commands go. */
+    private static get _target(): ReplPanelProvider | undefined {
+        return ReplPanelProvider._chats[ReplPanelProvider._chats.length - 1];
     }
 
+    /** The chat Open Chat and the status bar go to: one waiting on you, else the one used last. */
+    private static get _attention(): ReplPanelProvider | undefined {
+        return [...ReplPanelProvider._chats].reverse().find(c => c._alive && c._status.waiting) ?? ReplPanelProvider._target;
+    }
+
+    /** Whether a chat panel is the active editor tab. */
+    static get isActive(): boolean {
+        return ReplPanelProvider._chats.some(c => c._panel.active);
+    }
+
+    /** The session of the chat used last, while it's running. */
     static get liveSessionId(): string | undefined {
-        const cur = ReplPanelProvider._current;
+        const cur = ReplPanelProvider._target;
         return cur?._alive ? cur._sessionId : undefined;
     }
 
-    /** The live chat's titles as its CLI last reported them (null: none), ahead of the snapshot that saves them; undefined when unknown. */
-    static get liveTitle(): { title: string | null; autoTitle: string | null } | undefined {
-        const cur = ReplPanelProvider._current;
-        return cur?._alive && cur._title !== undefined ? { title: cur._title, autoTitle: cur._autoTitle } : undefined;
+    /** Whether any chat is running. */
+    static get hasLiveChat(): boolean {
+        return ReplPanelProvider._chats.some(c => c._alive);
     }
 
-    /** Where the live chat is, for the status bar: undefined when no chat is running. */
+    /** Whether the session is running in a chat tab. */
+    static isOpen(sessionId: string): boolean {
+        return ReplPanelProvider._chats.some(c => c._alive && c._sessionId === sessionId);
+    }
+
+    /** A running chat's titles as its CLI last reported them (null: none), ahead of the snapshot that saves them; undefined when unknown. */
+    static liveTitle(sessionId: string): { title: string | null; autoTitle: string | null } | undefined {
+        const cur = ReplPanelProvider._chats.find(c => c._alive && c._sessionId === sessionId);
+        return cur && cur._title !== undefined ? { title: cur._title, autoTitle: cur._autoTitle } : undefined;
+    }
+
+    /** The chat the status bar shows (one waiting on you, else the one used last), and how many are running; undefined when none is. */
     static get liveStatus(): LiveStatus | undefined {
-        const cur = ReplPanelProvider._current;
-        if (!cur?._alive) { return undefined; }
-        return { ...cur._status, title: cur._title ?? cur._autoTitle ?? undefined };
+        const running = ReplPanelProvider._chats.filter(c => c._alive);
+        const attention = ReplPanelProvider._attention;
+        const cur = attention?._alive ? attention : running[running.length - 1];
+        if (!cur) { return undefined; }
+        return { ...cur._status, title: cur._title ?? cur._autoTitle ?? undefined, chats: running.length };
     }
 
     private static readonly _onDidChangeStatus = new vscode.EventEmitter<void>();
     static readonly onDidChangeStatus = ReplPanelProvider._onDidChangeStatus.event;
 
-    private static readonly _onDidChangeLiveTitle = new vscode.EventEmitter<void>();
-    static readonly onDidChangeLiveTitle = ReplPanelProvider._onDidChangeLiveTitle.event;
+    /** A chat opened, closed, started, ended or was renamed. */
+    private static readonly _onDidChangeChats = new vscode.EventEmitter<void>();
+    static readonly onDidChangeChats = ReplPanelProvider._onDidChangeChats.event;
 
     /** Whether a chat panel is open. */
     static get hasChat(): boolean {
-        return ReplPanelProvider._current !== undefined;
+        return ReplPanelProvider._chats.length > 0;
     }
 
-    /** Closes the chat panel, resolving once its CLI has exited (or after 5 s), so nothing still holds the CLI open. */
-    static closeChat(): Promise<void> {
-        const cur = ReplPanelProvider._current;
-        if (!cur) { return Promise.resolve(); }
-        const proc = cur._proc;
-        const exited = !proc || proc.exitCode !== null || proc.signalCode !== null
-            ? Promise.resolve()
-            : new Promise<void>(resolve => {
-                const timer = setTimeout(resolve, 5000);
-                proc.once('exit', () => { clearTimeout(timer); resolve(); });
-            });
-        cur._panel.dispose();
-        return exited;
+    /** Closes every chat panel, resolving once their CLIs have exited (or after 5 s), so nothing still holds the CLI open. */
+    static closeChats(): Promise<void> {
+        return Promise.all([...ReplPanelProvider._chats].map(cur => {
+            const proc = cur._proc;
+            const exited = !proc || proc.exitCode !== null || proc.signalCode !== null
+                ? Promise.resolve()
+                : new Promise<void>(resolve => {
+                    const timer = setTimeout(resolve, 5000);
+                    proc.once('exit', () => { clearTimeout(timer); resolve(); });
+                });
+            cur._panel.dispose();
+            return exited;
+        })).then(() => undefined);
     }
 
-    /** Forgets the chat this workspace reopens after a reload, once its session has been deleted. */
-    static forgetChat(): void {
+    /** Forgets the chats this workspace reopens after a reload, once their sessions have been deleted. */
+    static forgetChats(): void {
+        void ReplPanelProvider.memento?.update(OPEN_CHATS_KEY, undefined);
         void ReplPanelProvider.memento?.update(SESSION_KEY, undefined);
     }
 
-    /** Renames the open chat through its CLI; an empty title clears it. */
-    static setLiveTitle(title: string): void {
-        ReplPanelProvider._current?._send({ type: 'user_input', text: title ? `/title ${title}` : '/title --clear' });
+    /** Renames a running chat through its CLI; an empty title clears it. */
+    static setLiveTitle(sessionId: string, title: string): void {
+        ReplPanelProvider._chats.find(c => c._alive && c._sessionId === sessionId)
+            ?._send({ type: 'user_input', text: title ? `/title ${title}` : '/title --clear' });
     }
 
-    /** `fresh` replaces a live chat instead of revealing it; the replaced chat stays resumable from its snapshot. */
+    /** `fresh` opens a new chat beside the open ones instead of going to one. */
     private static _waitingForSetup: {
-        model: string; resumeId?: string; cwd?: string; fresh: boolean; column: vscode.ViewColumn;
+        model: string; resumeId?: string; cwd?: string; fresh: boolean; column?: vscode.ViewColumn;
     } | undefined;
 
     static cancelSetup(): void {
@@ -117,7 +142,7 @@ export class ReplPanelProvider {
     private static _setupModel: string | undefined;
 
     /**
-     * Continue the requested chat, or retry a restored chat that failed before it was ready. Either runs on
+     * Continue the requested chat, or retry restored chats that failed before they were ready. Either runs on
      * <paramref name="modelId"/>, the model setup saved: a session's old one may belong to the provider it replaced.
      */
     static afterSetup(modelId?: string): boolean {
@@ -133,63 +158,101 @@ export class ReplPanelProvider {
             }
             return true;
         }
-        const cur = ReplPanelProvider._current;
-        if (!cur?._startupFailed) { return false; }
-        cur._retryStartup(model);
-        return true;
+        const failed = ReplPanelProvider._chats.filter(c => c._startupFailed);
+        failed.forEach(c => c._retryStartup(model));
+        return failed.length > 0;
     }
 
-    static show(model: string, resumeId?: string, cwd?: string, fresh = false, column = vscode.ViewColumn.Beside): void {
+    /**
+     * Goes to a chat, or opens one. A session that's open is never started a second time: its tab comes forward. With no
+     * session, `fresh` opens a new chat, and otherwise the chat waiting on you, or the one used last, comes forward.
+     */
+    static show(model: string, resumeId?: string, cwd?: string, fresh = false, column?: vscode.ViewColumn): void {
         if (ReplPanelProvider._opening) { return; }
         // Without a provider the CLI exits as soon as it starts, leaving a chat you can't type in; set one up first.
         // Remember the requested chat until the wizard has saved the configuration.
-        if ((!ReplPanelProvider._current || ReplPanelProvider._current._exited) && !isConfigured()) {
+        if (!ReplPanelProvider._chats.some(c => !c._exited) && !isConfigured()) {
             ReplPanelProvider._waitingForSetup = { model, resumeId, cwd, fresh, column };
             void vscode.commands.executeCommand('fuseraft.setup');
             return;
         }
         ReplPanelProvider._waitingForSetup = undefined;
-        if (ReplPanelProvider._current) {
-            const cur = ReplPanelProvider._current;
-            if (!fresh && (!resumeId || cur._sessionId === resumeId)) {
-                if (!cur._exited) {
-                    // Same live session — just bring it into view, in the column it's already in.
-                    cur._panel.reveal();
-                    cur._post({ type: 'focus_input' });
-                    return;
-                }
-                // Session has ended — dispose the stale panel and fall through to open a fresh one.
-            } else {
-                // Different session requested — close the current panel.
-                cur._proc?.kill();
-            }
-            ReplPanelProvider._current = undefined;
-            cur._panel.dispose();
-        } else {
-            // VS Code restores a chat tab kept across a reload only once the tab is shown. Until then it's this
-            // workspace's chat all the same, so rather than start a second chat beside it, it's closed and its chat
-            // resumed here.
-            const stale = vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(isChatTab);
-            if (stale.length > 0) {
-                const id = !fresh && !resumeId ? ReplPanelProvider.memento?.get<string>(SESSION_KEY) : undefined;
-                const saved = id ? readReplSessions().find(s => s.sessionId === id && !s.bot) : undefined;
-                const setupModel = ReplPanelProvider._setupModel;
+        const at = column ?? ReplPanelProvider._target?._panel.viewColumn ?? vscode.ViewColumn.Beside;
+        const existing = resumeId ? ReplPanelProvider._chats.find(c => c._sessionId === resumeId)
+            : fresh ? undefined : ReplPanelProvider._attention;
+        if (existing && !existing._exited) {
+            // Brought into view in the column it's already in.
+            existing._reveal();
+            return;
+        }
+        if (existing) {
+            // Its CLI has ended: a working chat takes its place.
+            const where = existing._panel.viewColumn ?? at;
+            existing._panel.dispose();
+            ReplPanelProvider._open(model || existing._model, resumeId, cwd, where);
+            return;
+        }
+        if (resumeId) {
+            // A tab a reload kept but hasn't restored yet, named for this chat, is closed: it would resume it a second time.
+            const saved = readReplSessions().find(s => s.sessionId === resumeId);
+            const named = saved?.title || saved?.autoTitle;
+            const label = named ? `fuseraft · ${named}` : undefined;
+            const leftover = label && !ReplPanelProvider._chats.some(c => c._panel.title === label)
+                ? vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(t => isChatTab(t) && t.label === label) : [];
+            if (leftover.length > 0) {
                 const opening: { then: ((cur: ReplPanelProvider) => void)[] } = { then: [] };
                 ReplPanelProvider._opening = opening;
-                // The old tab is closed before the new panel opens: closed after, it can take the new one with it.
-                void Promise.resolve(vscode.window.tabGroups.close(stale)).then(() => true, () => false).then(() => {
+                const where = leftover[0].group.viewColumn;
+                void Promise.resolve(vscode.window.tabGroups.close(leftover)).then(() => true, () => false).then(() => {
                     ReplPanelProvider._opening = undefined;
-                    const cur = ReplPanelProvider._open(setupModel ?? saved?.modelId ?? model, saved?.sessionId ?? resumeId, cwd, column);
+                    const cur = ReplPanelProvider._open(model, resumeId, cwd, where);
                     opening.then.forEach(f => f(cur));
                 });
                 return;
             }
         }
-        ReplPanelProvider._open(model, resumeId, cwd, column);
+        if (!resumeId && !fresh && ReplPanelProvider._chats.length === 0) {
+            // VS Code restores a chat tab kept across a reload only once the tab is shown. Until then those tabs are
+            // this workspace's chats all the same, so rather than start another beside them, they're opened again here.
+            const stale = vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(isChatTab);
+            if (stale.length > 0 && ReplPanelProvider._remembered().length > 0) {
+                ReplPanelProvider._reopen(stale, model, cwd, column ?? stale[0].group.viewColumn);
+                return;
+            }
+        }
+        ReplPanelProvider._open(model, resumeId, cwd, at);
     }
 
-    /** While show waits for an old chat tab to close: what to do with the new chat once it's open. */
+    /** While show waits for old chat tabs to close: what to do with the chat used last once they're open again. */
     private static _opening: { then: ((cur: ReplPanelProvider) => void)[] } | undefined;
+
+    /** The chats that were open, the one used last at the end, as the workspace saved them (one, from a version before several). */
+    private static _remembered(): string[] {
+        const saved = readReplSessions();
+        const ids = ReplPanelProvider.memento?.get<string[]>(OPEN_CHATS_KEY)
+            ?? [ReplPanelProvider.memento?.get<string>(SESSION_KEY)].filter((id): id is string => !!id);
+        return ids.filter(id => saved.some(s => s.sessionId === id && !s.bot));
+    }
+
+    /** Closes chat tabs nothing is behind, and opens their chats again in working ones. */
+    private static _reopen(stale: vscode.Tab[], model: string, cwd: string | undefined, column: vscode.ViewColumn): void {
+        const ids = ReplPanelProvider._remembered();
+        const setupModel = ReplPanelProvider._setupModel;
+        const opening: { then: ((cur: ReplPanelProvider) => void)[] } = { then: [] };
+        ReplPanelProvider._opening = opening;
+        // The old tabs are closed before the new panels open: closed after, they can take the new ones with them.
+        void Promise.resolve(vscode.window.tabGroups.close(stale)).then(() => true, () => false).then(() => {
+            ReplPanelProvider._opening = undefined;
+            const saved = readReplSessions();
+            for (const id of ids) {
+                if (ReplPanelProvider._chats.some(c => c._sessionId === id)) { continue; }
+                const session = saved.find(s => s.sessionId === id);
+                ReplPanelProvider._open(setupModel ?? session?.modelId ?? model, id, cwd, column);
+            }
+            const cur = ReplPanelProvider._target;
+            if (cur) { opening.then.forEach(f => f(cur)); }
+        });
+    }
 
     private static _open(model: string, resumeId: string | undefined, cwd: string | undefined, column: vscode.ViewColumn): ReplPanelProvider {
         const panel = vscode.window.createWebviewPanel(
@@ -198,31 +261,47 @@ export class ReplPanelProvider {
             column,
             { ...ReplPanelProvider._webviewOptions(), retainContextWhenHidden: true, enableFindWidget: true }
         );
-        return ReplPanelProvider._current = new ReplPanelProvider(panel, model, resumeId, cwd);
+        return new ReplPanelProvider(panel, model, resumeId, cwd);
+    }
+
+    /** Sessions whose tabs were closed in this window: no longer open, though a reload may not have restored them yet. */
+    private static readonly _closed = new Set<string>();
+
+    /**
+     * Saves which chats are open, for a reload to bring back. After a reload, a chat whose tab hasn't been shown yet isn't
+     * running, so the saved ones are kept, but never more than there are chat tabs.
+     */
+    private static _saveOpen(): void {
+        const live = [...new Set(ReplPanelProvider._chats.map(c => c._sessionId).filter((id): id is string => !!id))];
+        const kept = (ReplPanelProvider.memento?.get<string[]>(OPEN_CHATS_KEY) ?? [])
+            .filter(id => !live.includes(id) && !ReplPanelProvider._closed.has(id));
+        const tabs = vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(isChatTab).length;
+        const ids = [...kept, ...live].slice(-Math.max(tabs, live.length));
+        void ReplPanelProvider.memento?.update(OPEN_CHATS_KEY, ids.length > 0 ? ids : undefined);
     }
 
     /**
      * A chat panel VS Code kept across a window reload: its chat is resumed in it. One that never got as far as a
      * saved session starts a new chat instead, since there's nothing to resume. A bot chat kept by an older version is
-     * closed: resumed here it would run the bot's session without the bot.
+     * closed: resumed here it would run the bot's session without the bot. So is one whose chat is already open.
      */
     static restore(panel: vscode.WebviewPanel, state: { sessionId?: unknown; bot?: unknown } | undefined, cwd?: string): void {
-        // A chat was opened (or is opening) before this tab was shown: there's one chat at a time, and it's that one.
-        if (ReplPanelProvider._current || ReplPanelProvider._opening || (typeof state?.bot === 'string' && state.bot)) {
+        const id = typeof state?.sessionId === 'string' ? state.sessionId : undefined;
+        const open = id ? ReplPanelProvider._chats.find(c => c._sessionId === id) : undefined;
+        if (open || ReplPanelProvider._opening || (typeof state?.bot === 'string' && state.bot)) {
             panel.dispose();
-            ReplPanelProvider._current?._panel.reveal();
+            open?._reveal();
             return;
         }
         panel.webview.options = ReplPanelProvider._webviewOptions();
-        const id = typeof state?.sessionId === 'string' ? state.sessionId : undefined;
         const saved = id ? readReplSessions().find(s => s.sessionId === id && !s.bot) : undefined;
-        ReplPanelProvider._current = new ReplPanelProvider(panel, saved?.modelId ?? '', saved?.sessionId, cwd);
+        new ReplPanelProvider(panel, saved?.modelId ?? '', saved?.sessionId, cwd);
     }
 
     /**
-     * Restarting the extension host (as updating an extension does) leaves the chat tab showing its conversation with
-     * nothing behind it, and VS Code never restores it. A chat tab that's on screen but still isn't the live chat a
-     * moment later is one of those: it's closed, and the chat goes on in a working panel where it was.
+     * Restarting the extension host (as updating an extension does) leaves the chat tabs showing their conversations with
+     * nothing behind them, and VS Code never restores them. Chat tabs on screen while no chat is open a moment later are
+     * those: they're closed, and their chats go on in working panels where they were.
      */
     static watchForOrphans(cwd: () => string | undefined): vscode.Disposable {
         let timer: NodeJS.Timeout | undefined;
@@ -239,31 +318,33 @@ export class ReplPanelProvider {
     }
 
     private static _replaceOrphans(cwd: string | undefined): void {
-        const cur = ReplPanelProvider._current;
+        if (ReplPanelProvider._chats.length > 0 || ReplPanelProvider._opening) { return; }
         const shown = vscode.window.tabGroups.all.map(g => g.activeTab).filter((t): t is vscode.Tab => !!t && isChatTab(t));
-        // Which shown tab is the live chat's: a panel's viewColumn is unknown until it first moves, so it's found as the
-        // active tab, or by its title. When that can't be told, nothing is closed.
-        let mine: vscode.Tab | undefined;
-        if (cur?._panel.visible) {
-            const titled = shown.filter(t => t.label === cur._panel.title);
-            mine = cur._panel.active ? vscode.window.tabGroups.activeTabGroup.activeTab
-                : titled.length === 1 ? titled[0] : undefined;
-            if (!mine || !isChatTab(mine)) { return; }
-        }
-        const orphans = shown.filter(t => !mine || !sameTab(t, mine));
-        if (orphans.length === 0) { return; }
-        if (cur) {
-            void vscode.window.tabGroups.close(orphans);
-            cur._panel.reveal();
+        if (shown.length === 0) { return; }
+        const stale = vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(isChatTab);
+        if (ReplPanelProvider._remembered().length > 0) {
+            ReplPanelProvider._reopen(stale, '', cwd, shown[0].group.viewColumn);
         } else {
-            // show closes every chat tab nothing is behind before it opens the chat again.
-            ReplPanelProvider.show('', undefined, cwd, false, orphans[0].group.viewColumn);
+            // Nothing to resume: the dead tabs go, and a new chat opens where they were.
+            const column = shown[0].group.viewColumn;
+            void Promise.resolve(vscode.window.tabGroups.close(stale)).then(() => true, () => false)
+                .then(() => ReplPanelProvider.show('', undefined, cwd, true, column));
         }
     }
 
-    /** Adds files and selections to the message being written, opening a chat first if none is live; `text`, if given, becomes the prompt. */
+    /** The chat used last, or a new one when none is running; `deliver` runs once it's open. */
+    private static _withChat(cwd: string | undefined, deliver: (cur: ReplPanelProvider) => void): void {
+        const cur = ReplPanelProvider._target;
+        if (cur && !cur._exited) { deliver(cur); return; }
+        ReplPanelProvider.show('', undefined, cwd);
+        if (ReplPanelProvider._opening) { ReplPanelProvider._opening.then.push(deliver); return; }
+        const opened = ReplPanelProvider._target;
+        if (opened && !opened._exited) { deliver(opened); }
+    }
+
+    /** Adds files and selections to the message being written in the chat used last, opening one if none is running; `text`, if given, becomes the prompt. */
     static attach(files: { name: string; path: string }[], selections: SelectionAttachment[], cwd?: string, text?: string): void {
-        const deliver = (cur: ReplPanelProvider) => {
+        ReplPanelProvider._withChat(cwd, cur => {
             cur._panel.reveal();
             files.forEach(f => cur._attachedFiles.add(f.path));
             cur._post({
@@ -272,21 +353,15 @@ export class ReplPanelProvider {
                 selections: selections.map(s => ({ ...s, rel: s.path ? cur._display(s.path) : s.name })),
             });
             if (text) { cur._post({ type: 'draft', text }); }
-        };
-        if (!ReplPanelProvider._current || ReplPanelProvider._current._exited) { ReplPanelProvider.show('', undefined, cwd); }
-        if (ReplPanelProvider._opening) { ReplPanelProvider._opening.then.push(deliver); }
-        else if (ReplPanelProvider._current && !ReplPanelProvider._current._exited) { deliver(ReplPanelProvider._current); }
+        });
     }
 
-    /** Sends a /command as if typed, opening a chat first if none is live; it waits its turn behind a running reply. */
+    /** Sends a /command as if typed in the chat used last, opening one if none is running; it waits its turn behind a running reply. */
     static runCommand(text: string, cwd?: string): void {
-        const deliver = (cur: ReplPanelProvider) => {
+        ReplPanelProvider._withChat(cwd, cur => {
             cur._panel.reveal();
             cur._post({ type: 'run_command', text });
-        };
-        if (!ReplPanelProvider._current || ReplPanelProvider._current._exited) { ReplPanelProvider.show('', undefined, cwd); }
-        if (ReplPanelProvider._opening) { ReplPanelProvider._opening.then.push(deliver); }
-        else if (ReplPanelProvider._current && !ReplPanelProvider._current._exited) { deliver(ReplPanelProvider._current); }
+        });
     }
 
     private static _webviewOptions(): vscode.WebviewOptions {
@@ -317,7 +392,7 @@ export class ReplPanelProvider {
     /** When the user last sent something; a reply or question after a while away gets a notification. */
     private _lastInputAt = Date.now();
     private _draft: vscode.Disposable | undefined;
-    private _status: Omit<LiveStatus, 'title'> = { model: '', busy: false };
+    private _status: Omit<LiveStatus, 'title' | 'chats'> = { model: '', busy: false };
     /** Messages for the webview held until its script is listening; ones posted before then would be lost. */
     private _pending: object[] | undefined = [];
     /** Files attached in this panel: the only ones its chips may ask to preview. */
@@ -330,10 +405,15 @@ export class ReplPanelProvider {
         this._cwd      = cwd;
         panel.iconPath = vscode.Uri.joinPath(ReplPanelProvider.extensionUri, 'media', 'icon.png');
         panel.webview.html = this._html();
+        ReplPanelProvider._chats.push(this);
+        ReplPanelProvider._onDidChangeChats.fire();
         const editorWatch = vscode.Disposable.from(
             ReplPanelProvider.editors?.onDidChange(() => this._postActiveFile()) ?? new vscode.Disposable(() => {}),
-            // Changes made while the chat sat in the background show when you come back to it.
-            panel.onDidChangeViewState(e => { if (e.webviewPanel.visible) { void this._postStarters(); } }),
+            panel.onDidChangeViewState(e => {
+                // Changes made while the chat sat in the background show when you come back to it.
+                if (e.webviewPanel.visible) { void this._postStarters(); }
+                if (e.webviewPanel.active) { this._used(); }
+            }),
             vscode.workspace.onDidChangeConfiguration(e => {
                 if (e.affectsConfiguration('fuseraft.includeActiveFile')) { this._postActiveFile(); }
             }),
@@ -451,11 +531,12 @@ export class ReplPanelProvider {
             editorWatch.dispose();
             this._draft?.dispose();
             this._proc?.kill();
-            // A panel replaced by another can go after its successor has opened.
-            if (ReplPanelProvider._current === this) {
-                ReplPanelProvider._current = undefined;
-                ReplPanelProvider._onDidChangeStatus.fire();
-            }
+            const at = ReplPanelProvider._chats.indexOf(this);
+            if (at >= 0) { ReplPanelProvider._chats.splice(at, 1); }
+            if (this._sessionId) { ReplPanelProvider._closed.add(this._sessionId); }
+            ReplPanelProvider._saveOpen();
+            ReplPanelProvider._onDidChangeStatus.fire();
+            ReplPanelProvider._onDidChangeChats.fire();
         });
 
         this._spawn(model, resumeId, cwd);
@@ -524,14 +605,14 @@ export class ReplPanelProvider {
                             this._sessionId = evt.sessionId;
                             void this._postStarters();
                         }
-                        if ((evt.type === 'ready' || evt.type === 'title') && this._sessionId) {
-                            void ReplPanelProvider.memento?.update(SESSION_KEY, this._sessionId);
+                        if (evt.type === 'ready' || evt.type === 'title' || evt.type === 'cleared') {
+                            ReplPanelProvider._saveOpen();
                         }
                         if (evt.type === 'ready' || evt.type === 'title') {
                             this._title = typeof evt.title === 'string' ? evt.title : null;
                             this._autoTitle = typeof evt.autoTitle === 'string' ? evt.autoTitle : null;
                             this._setTabTitle(this._title ?? this._autoTitle ?? undefined);
-                            if (evt.type === 'title') { ReplPanelProvider._onDidChangeLiveTitle.fire(); }
+                            ReplPanelProvider._onDidChangeChats.fire();
                         }
                         if (evt.type === 'session_end') {
                             this._sessionEndSent = true;
@@ -581,6 +662,7 @@ export class ReplPanelProvider {
             this._alive = false;
             this._exited = true;
             this._fireStatus();
+            ReplPanelProvider._onDidChangeChats.fire();
             if (this._sessionEndSent) { return; }
             try { this._post({ type: 'session_end' }); } catch { /* panel disposed */ }
         });
@@ -659,7 +741,8 @@ export class ReplPanelProvider {
     private async _postStarters(): Promise<void> {
         if (this._pending) { return; }
         const last = filterReplSessionsToWorkspace(readReplSessions())
-            .find(s => !s.bot && s.sessionId !== this._sessionId && (s.turnIndex > 0 || !!s.firstUserMessage));
+            .find(s => !s.bot && s.sessionId !== this._sessionId && (s.turnIndex > 0 || !!s.firstUserMessage)
+                && !ReplPanelProvider._chats.some(c => c !== this && c._sessionId === s.sessionId));
         const changes = this._cwd ? await countGitChanges(this._cwd) : 0;
         const yolo = readReplYolo();
         const container = readReplShellContainer() ? ' · shell in a container' : '';
@@ -676,6 +759,13 @@ export class ReplPanelProvider {
 
     /** Continue: the empty chat's CLI makes way for one resuming that chat, in this panel. */
     private _resumeHere(sessionId: string): void {
+        // A chat already open in another tab isn't started a second time: that tab comes forward.
+        const open = ReplPanelProvider._chats.find(c => c !== this && c._sessionId === sessionId);
+        if (open) {
+            open._reveal();
+            void this._postStarters();
+            return;
+        }
         const saved = readReplSessions().find(s => s.sessionId === sessionId);
         if (!saved) {
             vscode.window.showWarningMessage('That chat is no longer saved.');
@@ -780,13 +870,31 @@ export class ReplPanelProvider {
         }
     }
 
-    private _setStatus(change: Partial<Omit<LiveStatus, 'title'>>): void {
+    private _setStatus(change: Partial<Omit<LiveStatus, 'title' | 'chats'>>): void {
         this._status = { ...this._status, ...change };
         this._fireStatus();
     }
 
     private _fireStatus(): void {
-        if (ReplPanelProvider._current === this) { ReplPanelProvider._onDidChangeStatus.fire(); }
+        ReplPanelProvider._onDidChangeStatus.fire();
+    }
+
+    /** This chat is the one in use: it's where commands go, and it's saved last, to be shown first after a reload. */
+    private _used(): void {
+        const chats = ReplPanelProvider._chats;
+        if (chats[chats.length - 1] === this) { return; }
+        const at = chats.indexOf(this);
+        if (at < 0) { return; }
+        chats.splice(at, 1);
+        chats.push(this);
+        ReplPanelProvider._saveOpen();
+        this._fireStatus();
+    }
+
+    /** Brings the chat into view in the column it's in, ready to type in. */
+    private _reveal(): void {
+        this._panel.reveal();
+        this._post({ type: 'focus_input' });
     }
 
     private _notifyIfAway(evt: ReplEvent): void {
@@ -795,9 +903,12 @@ export class ReplPanelProvider {
         if (!vscode.workspace.getConfiguration('fuseraft').get<boolean>('notifications', true)) { return; }
         if (this._panel.active && vscode.window.state.focused) { return; }
         if (Date.now() - this._lastInputAt < 10_000) { return; }
-        const text = evt.type === 'approval_request' ? 'fuseraft is waiting for your approval.'
-                   : evt.type === 'question'         ? 'fuseraft has a question for you.'
-                   :                                   'fuseraft finished its reply.';
+        // With several chats open, the notice says which.
+        const title = this._title ?? this._autoTitle;
+        const who = ReplPanelProvider._chats.length > 1 && title ? `fuseraft (${title.length > 40 ? title.slice(0, 39) + '…' : title})` : 'fuseraft';
+        const text = evt.type === 'approval_request' ? `${who} is waiting for your approval.`
+                   : evt.type === 'question'         ? `${who} has a question for you.`
+                   :                                   `${who} finished its reply.`;
         void vscode.window.showInformationMessage(text, 'Show').then(choice => {
             if (choice === 'Show') { this._panel.reveal(); }
         });
@@ -990,6 +1101,8 @@ export interface LiveStatus {
     busy: boolean;
     waiting?: 'approval' | 'question';
     title?: string;
+    /** How many chats are running. */
+    chats?: number;
 }
 
 /** Files git reports as changed or untracked; 0 outside a repository or when git isn't available. */

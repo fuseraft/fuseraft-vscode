@@ -43,7 +43,8 @@ It works like the CLI's full-screen REPL.
 - File paths in replies, like `src/app.ts:42`, are links that open the file at that line.
 - Code blocks in replies can be inserted at your cursor (replacing the selection), opened in a new editor, or copied.
 - **Ctrl+Shift+Alt+F** (**Cmd+Shift+Alt+F**) opens the chat. Press it in the chat to go back to your file.
-- A chat that's open when VS Code closes or reloads is resumed when it comes back.
+- Open as many chats as you like, each in its own tab with its own conversation: **New Chat** (**+** in a chat's title bar or the Chats view) opens another beside the ones you have. Add to Chat, Fix with fuseraft and the sidebar's commands go to the chat you used last.
+- Chats that are open when VS Code closes or reloads are resumed when it comes back.
 
 ![Lines 23-26 of invoice.py selected and added to the chat as an invoice.py:23-26 chip, next to two attached screenshots shown as thumbnails, with a question typed in the prompt](docs/images/attachments.png)
 
@@ -65,13 +66,13 @@ It works like the CLI's full-screen REPL.
   ![The tools menu over a chat: the orders MCP server expanded, with lookup_order on and list_tickets switched off, and 45 of 98 tools on](docs/images/tools.png)
 - **Stop** or **Ctrl+C** interrupts a turn; press again to kill commands it's stuck on.
 - You get a notification when a reply finishes or an approval or question is waiting while you're elsewhere.
-- The **fuseraft** item in the status bar follows the open chat: the model and how full its context is, a spinner while it works, and a highlighted **approval needed** or **question for you** when it's waiting on you. Click it to go to the chat.
+- The **fuseraft** item in the status bar follows the chat you used last, or one that's waiting on you, with **(+1)** and so on for the other open chats: the model and how full its context is, a spinner while it works, and a highlighted **approval needed** or **question for you** when it's waiting on you. Click it to go to the chat.
 
 **Keys:** **Enter** sends, **Shift+Enter** or **Alt+Enter** adds a line, **PgUp/PgDn** scroll, **Alt+↑/↓** jump between the messages you sent, **Ctrl+End** follows new output again, **Ctrl+F** searches the conversation, **F2** renames the chat. `/copy` puts the last reply on the clipboard.
 
 ## The sidebar
 
-**Chats:** your chats in this workspace, newest first. Click one to resume it; its last few turns are replayed. Each chat is named from its first prompt and reply once the reply arrives (`fuseraft settings set repl.autoTitle false` turns that off). Rename one with **F2**, the right-click menu, or `/title <name>` in the chat; an empty name goes back to the generated one. **Export to Markdown…** on the right-click menu saves a chat to read or share: your messages, and each reply with every tool call it made, its arguments and the start of what it returned (a fuseraft CLI too old to export gives the tools' names only).
+**Chats:** your chats in this workspace, newest first; the open ones are marked **open**. Click one to go to its tab, or to resume it in a new tab if it isn't open; its last few turns are replayed. Each chat is named from its first prompt and reply once the reply arrives (`fuseraft settings set repl.autoTitle false` turns that off). Rename one with **F2**, the right-click menu, or `/title <name>` in the chat; an empty name goes back to the generated one. **Export to Markdown…** on the right-click menu saves a chat to read or share: your messages, and each reply with every tool call it made, its arguments and the start of what it returned (a fuseraft CLI too old to export gives the tools' names only).
 
 **Memory:** what the agent has remembered from your chats, grouped by type. Click an entry to open it; right-click to delete one or all.
 
@@ -89,8 +90,8 @@ Bots are managed in [fuseraft web](https://fuseraft.ai/fuseraft-web/guides/bots/
 
 | Command | Description |
 |---------|-------------|
-| `fuseraft: Open Chat` | Show the open chat, or start one |
-| `fuseraft: New Chat` | Start a fresh chat (the current one stays resumable) |
+| `fuseraft: Open Chat` | Show the chat that's waiting on you or the one you used last, or start one |
+| `fuseraft: New Chat` | Open a new chat in a tab of its own, beside the open ones |
 | `fuseraft: Resume Chat` | Pick any saved chat and resume it |
 | `fuseraft: Add to Chat` | Add the editor's selection (or its file) to the message you're writing |
 | `fuseraft: Refresh Chats` / `Refresh Memory` / `Refresh Skills` / `Refresh MCP Servers` | Reload a sidebar view |

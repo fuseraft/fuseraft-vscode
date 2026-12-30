@@ -15,8 +15,8 @@ export class ReplSessionTreeProvider implements vscode.TreeDataProvider<ReplSess
 
     constructor() {
         this.watchSessionsDir();
-        // A chat renamed mid-reply only reaches its snapshot when the reply ends.
-        this.titleListener = ReplPanelProvider.onDidChangeLiveTitle(() => this.refresh());
+        // A chat renamed mid-reply only reaches its snapshot when the reply ends; open chats are marked as such.
+        this.titleListener = ReplPanelProvider.onDidChangeChats(() => this.refresh());
     }
 
     refresh(): void {
@@ -63,8 +63,8 @@ export class ReplSessionTreeProvider implements vscode.TreeDataProvider<ReplSess
 }
 
 function withLiveTitle(session: ReplSessionInfo): ReplSessionInfo {
-    const live = ReplPanelProvider.liveTitle;
-    if (live === undefined || ReplPanelProvider.liveSessionId !== session.sessionId) { return session; }
+    const live = ReplPanelProvider.liveTitle(session.sessionId);
+    if (live === undefined) { return session; }
     return { ...session, title: live.title ?? undefined, autoTitle: live.autoTitle ?? session.autoTitle };
 }
 
@@ -74,8 +74,10 @@ export class ReplSessionItem extends vscode.TreeItem {
 
         const turns = `${session.turnIndex} turn${session.turnIndex === 1 ? '' : 's'}`;
         this.contextValue = 'replSession';
-        this.description = `${formatRelativeTime(session.lastUpdatedAt)} · ${turns}`;
-        this.iconPath = new vscode.ThemeIcon('comment-discussion');
+        const open = ReplPanelProvider.isOpen(session.sessionId);
+        this.description = `${open ? 'open · ' : ''}${formatRelativeTime(session.lastUpdatedAt)} · ${turns}`;
+        this.iconPath = open ? new vscode.ThemeIcon('comment-discussion', new vscode.ThemeColor('charts.green'))
+            : new vscode.ThemeIcon('comment-discussion');
         this.tooltip = new vscode.MarkdownString(
             `**${session.sessionId}** · \`${session.modelId || 'default model'}\`\n\n` +
             `${session.firstUserMessage.slice(0, 300)}${session.firstUserMessage.length > 300 ? '…' : ''}\n\n` +
