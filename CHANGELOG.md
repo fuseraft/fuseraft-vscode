@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.27.0 — 2026-12-30
+
+### New
+- Open several chats at once, each in its own tab with its own conversation. **New Chat**, or **+** in a chat tab's title bar, opens another beside the ones you have instead of replacing the open chat.
+  - The Chats list marks open chats. Choosing one goes to its tab, or resumes it in a new tab; a chat never runs in two tabs at once.
+  - **Add to Chat**, **Fix with fuseraft**, the MCP actions and **F2** go to the chat you used last. **Open Chat** and the status bar go to a chat waiting on your approval or answer first, and the status bar shows **(+1)** and so on for the others.
+  - Notifications name their chat when more than one is open.
+  - Every open chat comes back after VS Code reloads or restarts its extensions, not just the last one.
+- **fuseraft: Settings** lists its sections: down the left in a wide panel, each with how many settings it holds, and as a dropdown beside the search in a narrow one. Choosing a section jumps to it, the section you're reading is highlighted, and search and **Changed only** narrow the list along with the page.
+
+### Changed
+- The Settings panel shows its file as `~/.fuseraft/settings.json` instead of the full path, as VS Code shows paths under your home folder.
+- The README's Settings screenshot shows the panel from the top.
+
 ## 0.26.0 — 2026-12-29
 
 ### New
