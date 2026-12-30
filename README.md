@@ -116,9 +116,9 @@ Rename Chat, Export to Markdown and Delete Chat are on a chat's right-click menu
 | `fuseraft.notifications` | `true` | Notify when a reply finishes, or an approval or question waits, while you're away from the panel |
 | `fuseraft.includeActiveFile` | `true` | Name the file you're working in (and your selected lines) with each message |
 
-Everything else (model, sampling, chat limits, MCP servers, the tools new chats start with) is the CLI's own configuration, shared with `fuseraft` in a terminal. **fuseraft: Settings** edits it in a panel:
+Everything else (model, sampling, chat limits, MCP servers, the tools new chats start with) is the CLI's own configuration, shared with `fuseraft` in a terminal. **fuseraft: Settings** edits it in a panel. The list of sections at the left jumps to one and shows how many settings each holds; search and **Changed only** narrow both the page and the list. In a narrow panel, the list is a dropdown beside the search.
 
-![The Tools section of fuseraft settings: a switch for each tool category, with counts such as Git 9/9, and the optional Extended category off](docs/images/settings-tools.png)
+![fuseraft settings: the sections listed at the left with their counts, Model and provider highlighted, beside the search field and the provider settings](docs/images/settings.png)
 
 ## Requirements
 
