@@ -27,7 +27,7 @@ import { uninstallFuseraft } from './uninstall';
 async function switchMcpServer(arg: McpServerNode | undefined, on: boolean): Promise<void> {
     if (!arg || arg.server.source !== 'saved') { return; }
     const name = arg.server.name;
-    if (ReplPanelProvider.liveSessionId) {
+    if (ReplPanelProvider.hasLiveChat) {
         ReplPanelProvider.runCommand(`/mcp ${on ? 'enable' : 'disable'} ${name}`, workspaceRoot());
         return;
     }
@@ -79,7 +79,7 @@ export function activate(context: vscode.ExtensionContext): void {
     });
 
     // Status bar
-    // Follows the open chat, so a reply or an approval it's waiting on shows while you're in another file.
+    // Follows the chat waiting on you, else the one used last, so a reply or an approval shows while you're in another file.
     const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 10);
     statusBar.command = 'fuseraft.repl';
     const renderStatusBar = () => {
@@ -91,13 +91,16 @@ export function activate(context: vscode.ExtensionContext): void {
             return;
         }
         const pct = live.context !== undefined ? ` · ${Math.round(live.context * 100)}%` : '';
+        const others = (live.chats ?? 1) > 1 ? ` (+${(live.chats ?? 1) - 1})` : '';
         statusBar.text = live.waiting === 'approval' ? '$(bell-dot) fuseraft: approval needed'
             : live.waiting === 'question' ? '$(bell-dot) fuseraft: question for you'
             : live.busy ? `$(loading~spin) ${live.model || 'fuseraft'}`
             : `$(comment-discussion) ${live.model || 'fuseraft'}${pct}`;
+        statusBar.text += others;
         const tip = new vscode.MarkdownString();
         tip.appendMarkdown(`**${live.title ? escapeMarkdown(live.title) : 'fuseraft chat'}**\n\n`);
         tip.appendMarkdown(`${escapeMarkdown(live.model)}${live.context !== undefined ? ` · ${Math.round(live.context * 100)}% of context used` : ''}\n\n`);
+        if ((live.chats ?? 1) > 1) { tip.appendMarkdown(`${live.chats} chats open.\n\n`); }
         tip.appendMarkdown(live.waiting ? 'Waiting for you. Click to answer.' : live.busy ? 'Working. Click to watch.' : 'Click to open the chat.');
         statusBar.tooltip = tip;
     };
@@ -166,7 +169,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     // ---- Commands ----
 
-    // fuseraft.repl — bring the live chat into view, or start one with the configured model.
+    // fuseraft.repl — bring the chat waiting on you, or the one used last, into view; or start one with the configured model.
     // The keybinding passes 'toggle': pressed in the chat, it goes back to the file you were in.
     context.subscriptions.push(
         vscode.commands.registerCommand('fuseraft.repl', async (arg?: 'toggle') => {
@@ -231,7 +234,7 @@ export function activate(context: vscode.ExtensionContext): void {
         })
     );
 
-    // fuseraft.replNew — start a fresh chat, replacing a live one (which stays resumable)
+    // fuseraft.replNew — open a new chat in a tab of its own, beside any open ones
     context.subscriptions.push(
         vscode.commands.registerCommand('fuseraft.replNew', () => {
             ReplPanelProvider.show('', undefined, workspaceRoot(), true);
@@ -259,8 +262,8 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.commands.registerCommand('fuseraft.replDelete', async (arg?: ReplSessionItem) => {
             if (!arg?.session?.sessionId) { return; }
             const { session } = arg;
-            if (ReplPanelProvider.liveSessionId === session.sessionId) {
-                vscode.window.showWarningMessage('That chat is still open. Close its panel before deleting it.');
+            if (ReplPanelProvider.isOpen(session.sessionId)) {
+                vscode.window.showWarningMessage('That chat is still open. Close its tab before deleting it.');
                 return;
             }
             const preview = session.firstUserMessage ? sessionTitle(session) : '';
@@ -334,8 +337,8 @@ export function activate(context: vscode.ExtensionContext): void {
             if (!session.title && title === session.autoTitle) { return; }
 
             // A live chat's CLI rewrites its snapshot every turn, so it has to make the change itself.
-            if (ReplPanelProvider.liveSessionId === session.sessionId) {
-                ReplPanelProvider.setLiveTitle(title);
+            if (ReplPanelProvider.isOpen(session.sessionId)) {
+                ReplPanelProvider.setLiveTitle(session.sessionId, title);
                 return;
             }
             try {
@@ -351,7 +354,7 @@ export function activate(context: vscode.ExtensionContext): void {
         const id = ReplPanelProvider.liveSessionId;
         if (!id) { return undefined; }
         const saved = readReplSessions().find(s => s.sessionId === id);
-        const live = ReplPanelProvider.liveTitle;
+        const live = ReplPanelProvider.liveTitle(id);
         const base = saved ?? { sessionId: id, modelId: '', turnIndex: 0, startedAt: '', lastUpdatedAt: '', firstUserMessage: '', cwd: '' };
         return live ? { ...base, title: live.title ?? undefined, autoTitle: live.autoTitle ?? base.autoTitle } : base;
     }
@@ -512,7 +515,7 @@ export function activate(context: vscode.ExtensionContext): void {
         // A new chat connects every server, so with none open there's nothing to reconnect: one is started.
         vscode.commands.registerCommand('fuseraft.mcpReconnect', (arg?: McpServerNode) => {
             if (!arg) { return; }
-            if (ReplPanelProvider.liveSessionId) {
+            if (ReplPanelProvider.hasLiveChat) {
                 ReplPanelProvider.runCommand(`/mcp reconnect ${arg.server.name}`, workspaceRoot());
             } else {
                 ReplPanelProvider.show('', undefined, workspaceRoot());

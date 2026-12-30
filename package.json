@@ -521,6 +521,13 @@
           "when": "resourceScheme == file",
           "group": "fuseraft@1"
         }
+      ],
+      "editor/title": [
+        {
+          "command": "fuseraft.replNew",
+          "when": "activeWebviewPanelId == 'fuseraftRepl'",
+          "group": "navigation@1"
+        }
       ]
     },
     "keybindings": [
