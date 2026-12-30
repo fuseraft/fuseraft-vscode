@@ -8,7 +8,7 @@ An open-source coding agent for VS Code that works with any model, built on [fus
 
 [⭐ Star on GitHub](https://github.com/fuseraft/fuseraft-cli) · [Docs](https://fuseraft.ai/fuseraft-cli/) · [Report an issue](https://github.com/fuseraft/fuseraft-vscode/issues)
 
-![fuseraft chat](media/fuseraft-repl.png)
+![fuseraft in VS Code: the agent's edit to invoice.py open as a diff on the left, and the chat on the right waiting for approval with Allow, Always and Deny](docs/images/chat.png)
 
 ## Getting started
 
@@ -16,6 +16,8 @@ An open-source coding agent for VS Code that works with any model, built on [fus
 2. **Install the fuseraft CLI.** The extension runs on it. If it isn't on your `PATH`, a notification offers to install it: **Install** runs the official installer in a terminal (`curl … | bash` on Linux and macOS, PowerShell on Windows), then **Check again** picks it up. If it's installed somewhere else, use **Set Binary Path**.
 3. **Pick a provider.** Once the CLI is found, the setup wizard opens. Choose a provider (Anthropic, OpenAI, xAI, Google, Mistral, DeepSeek, Ollama, or a custom endpoint), enter your API key, pick a model, and **Test** the connection. **Save** stores the key in your OS keychain, not in a file, and fuseraft CLI 1.17.0 or later keeps each provider's key for that provider's server only. Run **fuseraft: Configure fuseraft** to change any of it later.
 4. **Start chatting.** Click **fuseraft** in the status bar, or **+** in the Chats view of the fuseraft sidebar.
+
+![The setup screen: fuseraft CLI 1.60.0 installed, Anthropic selected, an API key field with a Get a key link, and claude-sonnet-5-5 picked from the model list](docs/images/setup.png)
 
 ## The chat panel
 
@@ -31,6 +33,8 @@ It works like the CLI's full-screen REPL.
 - A new chat offers places to start from what's open: explaining the file you're in, reviewing your uncommitted changes, or continuing your last chat in this workspace. Clicking one fills in the prompt for you to edit; **Continue** resumes that chat in the same panel.
 - Below them, a line shows where the agent may work (the folder it's sandboxed to, or a warning when `repl.yolo` turns the sandbox off), and whether `repl.sandbox` runs its shell commands in a container.
 
+![A new chat beside invoice.py offering Explain billing/invoice.py, Review my uncommitted changes (2 files changed) and Continue "Fix invoice rounding bug with Decimal", above "Sandboxed to billing"](docs/images/start.png)
+
 **Working with your code**
 - Select code and press **Ctrl+Shift+Alt+A** (**Cmd+Shift+Alt+A** on macOS), or right-click and choose **fuseraft: Add to Chat**. The selected code goes into your message, so the agent doesn't have to read the file. With nothing selected, the whole file is attached.
 - On an error or warning, open the quick fixes (the light bulb, or **Ctrl+.**) and choose **Fix with fuseraft**. The problem goes in the prompt and the code around it is attached, ready to send.
@@ -41,10 +45,12 @@ It works like the CLI's full-screen REPL.
 - **Ctrl+Shift+Alt+F** (**Cmd+Shift+Alt+F**) opens the chat. Press it in the chat to go back to your file.
 - A chat that's open when VS Code closes or reloads is resumed when it comes back.
 
+![Lines 23-26 of invoice.py selected and added to the chat as an invoice.py:23-26 chip, next to two attached screenshots shown as thumbnails, with a question typed in the prompt](docs/images/attachments.png)
+
 **Talking to it**
 - Type while it works. **Send** holds a message as a chip above the prompt until the work is done. The chip's send arrow (or Ctrl+Enter instead of Enter) hands it to the model at its next call without stopping anything: after its current tool calls, or as the next turn of a `/goal` run starts. its pencil takes it back into the prompt, and **✕** drops it. `/title` and `/hitl on|off` apply at once, even between the turns of a `/goal` run; other `/commands`, `!commands` and `$skills` wait as a chip. Stopping the turn drops the chips.
 - Completions for `/commands`, `$skills` and `@paths`. An `@path` attaches the file (git-ignored files and `.env` aren't offered). A skill added during the chat, in the project or your skills folder, is offered from the next message on (CLI 1.50.0 or later).
-- Paste a screenshot, or attach images with the paperclip. A paste longer than 10 lines or 2,000 characters shows as `[pasted #1 · 40 lines]` and is sent in full (Ctrl+O shows it).
+- Paste a screenshot, or attach images with the paperclip. Each image shows a thumbnail above the prompt; click it to see the image full size. A paste longer than 10 lines or 2,000 characters shows as `[pasted #1 · 40 lines]` and is sent in full (Ctrl+O shows it).
 - **↑/↓** walk your history, **Ctrl+R** searches it.
 - **Ctrl+G** opens the draft in an editor tab beside the panel; each save puts it back in the prompt.
 - `!git status` runs a command yourself: unsandboxed, streamed into the panel, never shown to the model.
@@ -55,6 +61,8 @@ It works like the CLI's full-screen REPL.
 - With HITL on (the default), shell commands, file writes and other changes ask first, above the prompt; file writes open a real diff. Answer with **y**/**n**, or Esc to deny.
 - Click `hitl` in the status line to let tool calls run without asking; it turns to `yolo`. Click it again to have them ask first. This works mid-turn too, and the chat stays sandboxed to its folder either way.
 - Click the tools count in the status line to choose what the model can use: a switch for each category (Shell, Git, an MCP server, …) and, inside it, for each tool, so you can keep Git but turn off `git_commit`. Optional tools such as Http turn on here too. **Save as default** makes new chats start the same way; **Reset** goes back to the defaults.
+
+  ![The tools menu over a chat: the orders MCP server expanded, with lookup_order on and list_tickets switched off, and 45 of 98 tools on](docs/images/tools.png)
 - **Stop** or **Ctrl+C** interrupts a turn; press again to kill commands it's stuck on.
 - You get a notification when a reply finishes or an approval or question is waiting while you're elsewhere.
 - The **fuseraft** item in the status bar follows the open chat: the model and how full its context is, a spinner while it works, and a highlighted **approval needed** or **question for you** when it's waiting on you. Click it to go to the chat.
@@ -70,6 +78,8 @@ It works like the CLI's full-screen REPL.
 **Skills:** reusable instructions the agent can load when it needs them. Click one to open its `SKILL.md`; **+** adds one, right-click removes it.
 
 **MCP Servers:** the MCP servers every new chat connects, with each one's URL or command. **+** runs `/mcp add` in the chat, which asks for the details. Each server's buttons and right-click menu run the chat's own `/mcp` commands for it: **Reconnect**, **Remove**, **Log In** and **Log Out** for an OAuth server, and **Show Server Log** for one that runs as a command. A server listed as *provided by the launcher* comes from `FUSERAFT_MCP_SERVERS` in the environment VS Code was started with. It can be reconnected here, but not removed.
+
+![The fuseraft sidebar: two chats, two memories (money_math and test_command), two skills (release-notes and sql-review), and two MCP servers, orders and linear, which is off](docs/images/sidebar.png)
 
 Chats, memories, skills and MCP servers live in the fuseraft home directory, `~/.fuseraft` by default.
 
@@ -105,6 +115,10 @@ Rename Chat, Export to Markdown and Delete Chat are on a chat's right-click menu
 | `fuseraft.homeDir` | _(blank)_ | fuseraft home directory (`~/.fuseraft` when blank); same as the CLI's `FUSERAFT_HOME` |
 | `fuseraft.notifications` | `true` | Notify when a reply finishes, or an approval or question waits, while you're away from the panel |
 | `fuseraft.includeActiveFile` | `true` | Name the file you're working in (and your selected lines) with each message |
+
+Everything else (model, sampling, chat limits, MCP servers, the tools new chats start with) is the CLI's own configuration, shared with `fuseraft` in a terminal. **fuseraft: Settings** edits it in a panel:
+
+![The Tools section of fuseraft settings: a switch for each tool category, with counts such as Git 9/9, and the optional Extended category off](docs/images/settings-tools.png)
 
 ## Requirements
 

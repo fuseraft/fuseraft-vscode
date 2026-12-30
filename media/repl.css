@@ -104,7 +104,7 @@ body{
 .msg.system.audit-group .bubble>div{line-height:1.4}
 /* Anchored above the composer (sibling of #thinking-bar), not part of the
    scrolling #messages flow — see #approval-bar below for why. */
-.approval-actions{display:flex;gap:8px;flex-shrink:0}
+.approval-actions{display:flex;flex-wrap:wrap;gap:8px;flex-shrink:0}
 .approval-btn{
   height:28px;padding:0 14px;border:none;border-radius:6px;cursor:pointer;
   font-size:var(--vscode-font-size);font-weight:600
@@ -122,14 +122,15 @@ body{
 .approval-deny:hover{background:var(--vscode-button-secondaryHoverBackground,rgba(128,128,128,.3))}
 #approval-bar{
   display:none;flex-shrink:0;
-  align-items:center;gap:14px;
+  align-items:center;gap:10px 14px;flex-wrap:wrap;
   padding:10px 14px;
   border-top:2px solid var(--vscode-inputValidation-warningBorder,var(--vscode-editorWarning-foreground,#e2c08d));
   background:var(--vscode-inputValidation-warningBackground,rgba(226,192,141,.12));
   animation:fadein .15s ease
 }
 #approval-bar.active{display:flex}
-#approval-info{flex:1;min-width:0}
+/* The details keep room to read; when the buttons don't fit beside them, they go on the line below. */
+#approval-info{flex:1 1 260px;min-width:0}
 #approval-title{
   font-size:11px;font-weight:600;
   color:var(--vscode-editorWarning-foreground,#e2c08d);
@@ -554,9 +555,17 @@ body.dropping #footer{
 #status-line{
   display:flex;justify-content:space-between;gap:12px;flex-shrink:0;
   padding:3px 12px 4px;font-size:11px;color:var(--vscode-descriptionForeground);
-  border-top:1px solid var(--vscode-panel-border);white-space:nowrap;overflow:hidden
+  border-top:1px solid var(--vscode-panel-border);white-space:nowrap;overflow:hidden;
+  container-type:inline-size
 }
 #st-left,#st-right{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
+/* When it's narrow, the hints give way first, then the model's name shortens; the rest keeps its width. */
+#st-left{flex:0 1 auto}
+#st-left > *{flex-shrink:0}
+#st-left > .st-model{flex-shrink:1;min-width:5ch}
+#st-right{flex:0 1000 auto}
+@container (max-width:640px){ .st-hint{display:none} }
+@container (max-width:480px){ .st-tokcount,.st-tokcount + .st-sep{display:none} }
 #st-left:empty{display:none}
 .st-model{color:var(--vscode-editor-foreground);font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .st-sep{opacity:.5}
